@@ -4,7 +4,8 @@
 
   const DATABASE_NAME = 'html-review-workspaces';
   const STORE_NAME = 'sessions';
-  const DATABASE_VERSION = 1;
+  const WORKSPACES = 'workspace-index';
+  const DATABASE_VERSION = 2;
   let databasePromise = null;
   let database = null;
   const keyQueues = new Map();
@@ -50,6 +51,7 @@
       request.onupgradeneeded = () => {
         const next = request.result;
         if (!next.objectStoreNames.contains(STORE_NAME)) next.createObjectStore(STORE_NAME, {keyPath: 'key'});
+        if (!next.objectStoreNames.contains(WORKSPACES)) next.createObjectStore(WORKSPACES, {keyPath: 'key'});
       };
       request.onerror = () => reject(request.error || unavailable());
       request.onblocked = () => reject(new Error('IndexedDB 数据库正在被其他标签页占用。'));
@@ -71,10 +73,10 @@
     return opening;
   }
 
-  function transaction(mode, work) {
+  function transaction(mode, work, stores = STORE_NAME) {
     return openDatabase().then(db => new Promise((resolve, reject) => {
       let tx;
-      try { tx = db.transaction(STORE_NAME, mode); }
+      try { tx = db.transaction(stores, mode); }
       catch (error) { reject(error); return; }
       let result;
       let failure = null;
@@ -82,7 +84,7 @@
         failure = error;
         try { tx.abort(); } catch (_) {}
       };
-      try { result = work(tx.objectStore(STORE_NAME), tx, abort); }
+      try { result = work(tx.objectStore(typeof stores === 'string' ? stores : stores[0]), tx, abort); }
       catch (error) { abort(error); reject(error); return; }
       // Some request handlers deliberately abort the transaction. Observe their
       // promise so that transaction.onabort remains the single public rejection.
@@ -104,6 +106,31 @@
     return next;
   }
 
+  function workspaceGroup(key) {
+    if (!key.startsWith('workspace:')) return null;
+    try {
+      const url = new URL(key.slice('workspace:'.length));
+      const id = url.searchParams.get('hr-workspace');
+      if (id !== null && !/^[a-f0-9]{32}$/.test(id)) return null;
+      url.searchParams.delete('hr-workspace');
+      return 'workspace:' + url.href;
+    } catch (_) { return null; }
+  }
+
+  function workspaceEntry(key, group, record) {
+    if (!group || record?.deleted || typeof record?.data?.source?.name !== 'string') return null;
+    return {key, group, name:record.data.source.name, savedAt:record.savedAt};
+  }
+
+  function list(group) {
+    return transaction('readonly', (store, _tx, abort) => new Promise(resolve => {
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result.filter(item => item.group === group)
+        .sort((a,b) => b.savedAt.localeCompare(a.savedAt)));
+      request.onerror = () => abort(request.error || unavailable());
+    }), WORKSPACES);
+  }
+
   function save(key, record) {
     try {
       key = validKey(key);
@@ -114,18 +141,22 @@
     const expectedEpoch = observedEpochs.get(key) || 0;
     return queue(key, () => {
       const stored = Object.assign({}, record, {key, savedAt: new Date().toISOString(), sessionEpoch: expectedEpoch, deleted: false});
-      return transaction('readwrite', (store, _tx, abort) => new Promise(resolve => {
+      const group = workspaceGroup(key);
+      return transaction('readwrite', (store, tx, abort) => new Promise(resolve => {
         const get = store.get(key);
         get.onerror = () => abort(get.error || new Error('读取 IndexedDB 会话失败。'));
         get.onsuccess = () => {
           if (recordEpoch(get.result) !== expectedEpoch) { abort(staleSessionError()); return; }
           let put;
-          try { put = store.put(stored); }
-          catch (error) { abort(error); return; }
+          try {
+            put = store.put(stored);
+            const metadata = workspaceEntry(key, group, stored);
+            if (metadata) tx.objectStore(WORKSPACES).put(metadata);
+          } catch (error) { abort(error); return; }
           put.onerror = () => abort(put.error || new Error('写入 IndexedDB 会话失败。'));
           put.onsuccess = () => resolve(stored);
         };
-      })).then(saved => {
+      }), group ? [STORE_NAME, WORKSPACES] : STORE_NAME).then(saved => {
         observedEpochs.set(key, saved.sessionEpoch);
         return saved;
       });
@@ -134,33 +165,44 @@
 
   function load(key) {
     try { key = validKey(key); } catch (error) { return Promise.reject(error); }
-    return queue(key, () => transaction('readonly', (store, _tx, abort) => {
+    const group = workspaceGroup(key);
+    return queue(key, () => transaction(group ? 'readwrite' : 'readonly', (store, tx, abort) => {
       const request = store.get(key);
       return new Promise(resolve => {
         request.onsuccess = () => {
           const record = request.result || null;
           observedEpochs.set(key, recordEpoch(record));
+          // Sessions written by the previous version are indexed upon first use.
+          const metadata = workspaceEntry(key, group, record);
+          if (metadata) {
+            const index = tx.objectStore(WORKSPACES);
+            const existing = index.getKey(key);
+            existing.onsuccess = () => { if (existing.result === undefined) index.put(metadata); };
+          }
           resolve(record?.deleted ? null : record);
         };
         request.onerror = () => abort(request.error || new Error('读取 IndexedDB 会话失败。'));
       });
-    }).then(result => result));
+    }, group ? [STORE_NAME, WORKSPACES] : STORE_NAME));
   }
 
   function remove(key) {
     try { key = validKey(key); } catch (error) { return Promise.reject(error); }
-    return queue(key, () => transaction('readwrite', (store, _tx, abort) => new Promise(resolve => {
+    const group = workspaceGroup(key);
+    return queue(key, () => transaction('readwrite', (store, tx, abort) => new Promise(resolve => {
       const get = store.get(key);
       get.onerror = () => abort(get.error || new Error('读取 IndexedDB 会话失败。'));
       get.onsuccess = () => {
         const tombstone = {key, sessionEpoch: recordEpoch(get.result) + 1, deleted: true, savedAt: new Date().toISOString()};
         let put;
-        try { put = store.put(tombstone); }
-        catch (error) { abort(error); return; }
+        try {
+          put = store.put(tombstone);
+          if (group) tx.objectStore(WORKSPACES).delete(key);
+        } catch (error) { abort(error); return; }
         put.onerror = () => abort(put.error || new Error('清除 IndexedDB 会话失败。'));
         put.onsuccess = () => resolve(tombstone);
       };
-    })).then(tombstone => {
+    }), group ? [STORE_NAME, WORKSPACES] : STORE_NAME).then(tombstone => {
       observedEpochs.set(key, tombstone.sessionEpoch);
       return undefined;
     }));
@@ -175,5 +217,5 @@
     if (active) active.close();
   }
 
-  global.HRSession = Object.freeze({save, load, remove, close});
+  global.HRSession = Object.freeze({save, load, list, remove, close});
 })(window);

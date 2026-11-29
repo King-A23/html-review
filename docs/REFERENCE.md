@@ -142,26 +142,27 @@ HTML 保存时不再携带工具内置示例，批注 JSON 使用紧凑格式；
 </script>
 ```
 
-完整副本的主要字段如下。HTML 继续使用 `schemaVersion: 1`，DOCX 使用 `schemaVersion: 2`，PDF 使用 `schemaVersion: 3`。轻量 JSON 使用 `format: "html-review-annotations"`，保持原文档的 schemaVersion，保留下列元数据和完整 `annotations`，但省略 `source.base64` 与所有资源的 `base64`：
+完整副本的主要字段如下。HTML 继续使用 `schemaVersion: 1`，DOCX 使用 `schemaVersion: 2`，PDF 使用 `schemaVersion: 3`，PPTX 使用 `schemaVersion: 4`。轻量 JSON 使用 `format: "html-review-annotations"`，保持原文档的 schemaVersion，保留下列元数据和完整 `annotations`，但省略 `source.base64` 与所有资源的 `base64`：
 
 | 字段 | 说明 |
 | --- | --- |
 | `format` | 固定为 `html-review`。 |
-| `schemaVersion` | HTML 为 `1`；DOCX 为 `2`；PDF 为 `3`。读取器应检查版本和 source 类型。 |
+| `schemaVersion` | HTML 为 `1`；DOCX 为 `2`；PDF 为 `3`，PPTX 为 `4`。读取器应检查版本和 source 类型。 |
 | `source.name`、`source.path` | 原文件名称和相对所选目录根部的路径（使用 `/` 分隔，不包含所选文件夹名称或磁盘绝对路径），用于区分文件。 |
 | `source.byteLength`、`source.lastModified` | 原文件字节数，以及文件选择器提供的最后修改时间（Unix 毫秒；未知时为 `null`）等版本线索。 |
 | `source.sha256` | **原始文件字节**的 SHA-256，用于校验 agent 拿到的原文件是否为批注时的版本。不是整个批注副本的哈希。 |
-| `source.encoding` | HTML 渲染所用的文本编码；DOCX 与 PDF 不包含此字段。 |
-| `source.type`、`source.adapterVersion` | DOCX 为 `docx` / `1`，PDF 为 `pdf` / `1`；HTML 沿用版本 1 的编码元数据。 |
+| `source.encoding` | HTML 渲染所用的文本编码；DOCX、PDF、PPTX 均不包含此字段。 |
+| `source.type`、`source.adapterVersion` | DOCX 为 `docx` / `1`，PDF 为 `pdf` / `1`，PPTX 为 `pptx` / `1`；HTML 沿用版本 1 的编码元数据。 |
 | `source.base64` | 原始文件字节的 Base64 表示，保留批注创建时的源文件快照。 |
-| `resources` | HTML 已导入资源列表，每项包含 `path`、`mime`、`base64`、`sha256`；DOCX 与 PDF 固定为 `[]`。 |
+| `resources` | HTML 已导入资源列表，每项包含 `path`、`mime`、`base64`、`sha256`；DOCX、PDF、PPTX 固定为 `[]`。 |
 | `annotations` | 批注列表。 |
 | `annotations[].id` | 批注唯一标识，用于反馈修改结果。 |
-| `annotations[].kind` | HTML / DOCX 使用 `text`（文字）、`element`（元素）、`page`；PDF 使用 `text`、`region`（框选区域）、`page`。单页与整体由 `target.scope` 区分。 |
+| `annotations[].kind` | HTML / DOCX 使用 `text`（文字）、`element`（元素）、`page`；PDF 使用 `text`、`region`（框选区域）、`page`。PPTX 支持 `text`、`element`、`region`、`page`。单页与整体由 `target.scope` 区分。 |
 | `annotations[].comment` | 用户填写的修改意见。 |
 | `annotations[].revision`、`status` | 意见版本，以及 `open`（待处理）/`resolved`（已完成）；旧记录默认第 1 版、待处理。 |
 | `annotations[].history` | 对应意见版本的处理者、时间、状态与说明；不会覆盖原文与定位。 |
 | `annotations[].targetHistory` | 可选的重新定位历史数组；每项保存上次的 `revision`、`target`、可选 `view`，以及重定位发生时间 `at`。最多 100 条，版本须严格递增且小于当前批注 `revision`；旧批注没有该字段时视为空。 |
+| `annotations[].discussionSource` | 从回复生成的修改批注可记录 `{annotationId, replyId}`。两个 ID 均为非空字符串，各最多 200 个 UTF-16 码元。执行和回报使用这条修改批注自身的内容、定位、ID 和版本。 |
 | `annotations[].taskState` | 轻量导出、复制任务与静态检查器中的派生状态：`new` / `updated` / `pending` / `completed`。 |
 | `annotations[].createdAt`、`updatedAt` | 意见创建和最后修改时间；agent 回报不改变意见版本或该时间。 |
 | `annotations[].target` | 相应类型的定位、原文、元素和上下文数据。读取时应检查实际字段。 |
@@ -264,6 +265,7 @@ PDF 使用 `schemaVersion: 3`、`source.type: "pdf"`、`source.adapterVersion: "
 | 字段 | 含义与校验 |
 | --- | --- |
 | `target.pdf.sourceSha256` | 保存此目标时的原 PDF 字节哈希；重载新版本后仍保留旧值，可以与当前 `source.sha256` 不同。 |
+| `target.pdf.pageCount` | 可选，保存定位时原 PDF 的物理总页数，取值 1–1000。用于核对选区之后是否已到文档末尾。 |
 | `pages[].pageNumber`、`label` | `pageNumber` 是从 1 开始的物理页序号；`label` 是文档页标签，仅作辅助，不能代替物理页码。页面列表按物理页码严格递增、不重复。 |
 | `viewBox` | 原页面有效范围 `[x0, y0, x1, y1]`；可包含非零或负原点，必须有正宽高。 |
 | `rotation`、`userUnit` | 页面旋转为 `0`、`90`、`180`、`270` 度，`userUnit` 为有限正数。显示坐标转换须考虑这两项和裁剪范围。 |
@@ -291,7 +293,7 @@ python3 scripts/inspect_review.py "报告.review.json" "报告.pdf"
 
 使用 [`AGENT_PROMPT.md`](../AGENT_PROMPT.md) 提供的完整提示词。最短流程是：
 
-1. 运行 `python3 scripts/inspect_review.py "批注文件" "原始.html"`（DOCX 使用 `"原始.docx"`，PDF 使用 `"原始.pdf"`），静态提取批注并校验版本；完整 HTML、gzip 副本和轻量 JSON 都支持。不要将完整工作区或 Base64 放进上下文。
+1. 运行 `python3 scripts/inspect_review.py "批注文件" "原始.html"`（DOCX 使用 `"原始.docx"`，PDF 使用 `"原始.pdf"`，PPTX 使用 `"原始.pptx"`），静态提取批注并校验版本；完整 HTML、gzip 副本和轻量 JSON 都支持。不要将完整工作区或 Base64 放进上下文。
 2. 完整副本会在脚本中解码并校验原文件和资源快照；轻量 JSON 没有快照，需要提供配套原文件，HTML 还需配套外部资源。DOCX 的媒体已包含在原 ZIP 中；PDF 的字体和媒体位于原文件中。
 3. 检查脚本的版本校验结果。版本不一致时先报告差异并重新核对定位；脚本输出保留完整批注和定位上下文。
 4. HTML 按批注原文、元素内容、选择器与上下文定位源代码；DOCX 按对应的 OOXML part、路径与文字或图片证据核对源文档；PDF 按物理页、原文及原始用户空间坐标独立核对，Python 检查不解析其正文。定位失效或目标有歧义时说明情况，避免猜测修改。

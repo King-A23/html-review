@@ -14,6 +14,35 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.BROWSER_PATH ? {executablePath:process.env.BROWSER_PATH}: {})});
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true}); page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(path.join(root,'index.html')).href); await page.waitForFunction(()=>!document.querySelector('#open-button').disabled);
+ const opener=page.locator('#open-button');
+ const openerBox=await opener.boundingBox();
+ const openerIcon='#open-button [data-icon=arrow-up-right]';
+ await opener.hover();
+ await page.waitForFunction(selector=>getComputedStyle(document.querySelector(selector)).translate==='2px -2px',openerIcon);
+ assert.deepEqual(await opener.boundingBox(),openerBox,'Hover keeps the click target in place');
+ await page.mouse.down();
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('#open-button')).scale==='0.98');
+ await page.mouse.move(3,3);
+ await page.mouse.up();
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('#open-button')).scale==='none');
+ assert.deepEqual(await opener.boundingBox(),openerBox,'Release restores the visual bounds');
+ const secondary=page.locator('#example-button');
+ await secondary.hover();
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('#example-button [data-icon=arrow-right]')).translate==='2px');
+ await page.mouse.move(3,3);
+ await page.keyboard.press('Tab');
+ await opener.focus();
+ assert(await opener.evaluate(e=>e.matches(':focus-visible')));
+ await page.waitForFunction(selector=>getComputedStyle(document.querySelector(selector)).translate==='2px -2px',openerIcon);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await opener.hover();
+ assert.equal(await page.locator(openerIcon).evaluate(e=>getComputedStyle(e).translate),'none');
+ await page.mouse.down();
+ assert.equal(await opener.evaluate(e=>getComputedStyle(e).scale),'none');
+ await page.mouse.move(3,3);
+ await page.mouse.up();
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ console.log('PASS button hover, press and release with stable bounds, keyboard focus and reduced motion');
  await page.locator('#file-input').setInputFiles(path.join(root,'examples/pages.html')); await page.waitForFunction(()=>!document.querySelector('#open-button').disabled); await page.locator('#preview-frame').waitFor({state:'visible'});
  await ensureBackup(page);
  const backupReverse=await page.evaluate(()=>{
@@ -74,13 +103,14 @@ try {
  await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'}); assert.equal(await page.locator('.modal-scrim').count(),0); assert.equal(await page.locator('#settings-button').evaluate(e=>e===document.activeElement),true);
  console.log('PASS dialog reversal, rapid section switching, repeated close/reopen and scrim cleanup');
  await page.locator('#file-input').setInputFiles(path.join(root,'examples/pages.html')); await page.waitForFunction(()=>!document.querySelector('#open-button').disabled); await page.locator('#comment-input').fill('动效测试的整体意见'); await page.locator('#save-button').click();
- await page.locator('.save-confirmation').waitFor({state:'attached'}); assert.equal(await page.locator('.annotation-card').count(),1);
- // Export while confirmation is still visible; temporary motion must never become part of a copy.
+ assert(await page.locator('#status').isHidden()); assert.equal(await page.locator('.annotation-card').count(),1);
+ // Export after the live announcement. Transient feedback must never become part of a copy.
  await ensureBackup(page); await page.locator('#export-format').selectOption('annotations'); const pending=page.waitForEvent('download'); await page.locator('#download-button').click(); const item=await pending; const file=path.join(output,'motion-export.review.json'); await item.saveAs(file); const json=JSON.parse(await readFile(file,'utf8')); assert.equal(json.annotations.length,1);
  await ensureBackup(page); await page.locator('#export-format-trigger').click(); await page.getByRole('option',{name:/完整工作区/}).click();
  await page.locator('#comment-input').fill('第二条意见'); await page.locator('#save-button').click();
  const fullPending=page.waitForEvent('download'); await ensureBackup(page); await page.locator('#download-button').click(); const full=await fullPending; const fullPath=path.join(output,'motion-export.review.html'); await full.saveAs(fullPath);
  const source=await readFile(fullPath,'utf8'); assert(!/<[^>]+data-ui-transient=/.test(source)); assert(!/<[^>]+data-motion=/.test(source));
+ assert.match(source,/<p id="operation-announcement"[^>]*><\/p>/);
  await page.goto(pathToFileURL(fullPath).href); await page.waitForFunction(()=>!document.querySelector('#open-button').disabled); assert.equal(await page.locator('.annotation-card').count(),2); await page.locator('#settings-button').click(); await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'});
  await page.emulateMedia({reducedMotion:'reduce'}); await ensureBackup(page); assert.equal(await page.locator('.backup-panel').evaluate(e=>e.getAnimations().length),0); await page.locator('#export-format-trigger').click(); assert.equal(await page.locator('.select-popover').evaluate(e=>e.getAnimations({subtree:true}).length),0); await page.keyboard.press('Escape'); assert.equal(await page.locator('.select-popover').count(),0);
  await page.locator('#settings-button').click(); assert.equal(await page.locator('#settings-dialog').evaluate(e=>e.getAnimations({subtree:true}).length),0); await page.keyboard.press('Escape'); assert.equal(await page.locator('.modal-scrim').count(),0);

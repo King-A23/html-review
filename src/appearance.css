@@ -1,0 +1,148 @@
+/* These palettes belong to the application shell and its specimens. The preview
+   iframe and PDF page artwork keep the document author's original colors. */
+:root {
+  --display-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", STSong, SimSun, serif;
+  --display-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --selection: #fcf0ec;
+  --feedback-error: #953b2b;
+  --control-line: #91918c;
+  --print-image: url("data:image/webp;base64,{{ATELIER_PRINT}}");
+}
+:root[data-appearance=folio], [data-sample=folio] {
+  --paper: #f7f3e9; --surface: #fffcf5; --soft: #ede7dc; --reading-ground: #e5dfd3;
+  --ink-strong: #302823; --ink-soft: #655a53; --paper-line: #cfc6b8; --control-line: #958a7d;
+  --accent: #813c4d; --accent-dark: #642637; --selection: #f2e3e3;
+}
+:root[data-appearance=atelier], [data-sample=atelier] {
+  --paper: #f3f6ee; --surface: #fbfcf7; --soft: #e2eadd; --reading-ground: #dae2d7;
+  --ink-strong: #17372e; --ink-soft: #506356; --paper-line: #c0cdbf; --control-line: #7f9182;
+  --accent: #24604e; --accent-dark: #164536; --selection: #dceadf;
+}
+:root[data-appearance=proof], [data-sample=proof] {
+  --paper: #f4f6fc; --surface: #fff; --soft: #e6ebf6; --reading-ground: #dce2ef;
+  --ink-strong: #1a2540; --ink-soft: #535f77; --paper-line: #c5cddd; --control-line: #838ea4;
+  --accent: #2449a8; --accent-dark: #193888; --selection: #e2e9ff;
+}
+[data-sample=swiss] {--paper: #fcfcfa; --ink-strong: #212322; --accent: #c43824;}
+
+/* The cover uses pigment at the edges and a quiet field under the type.
+   Samples share the same gradients as the full-size opening screen. */
+:root[data-appearance=swiss], [data-sample=swiss] {
+  --shell-tint: #e9b5a0;
+  --cover-art:
+    radial-gradient(ellipse 74% 103% at 102% 102%, #a74741 0%, #e86645 28%, #ffab76 42%, #ffd4a6 49%, #fee8d2 56%, transparent 74%),
+    radial-gradient(ellipse at 80% 6%, #f3d9d0, transparent 58%),
+    linear-gradient(120deg, #fbfaf6 30%, #f4e7da);
+}
+:root[data-appearance=folio], [data-sample=folio] {
+  --shell-tint: #d6add0;
+  --cover-art:
+    radial-gradient(ellipse 62% 61% at 100% 90%, #a48fac, #dec4d1 34%, transparent 77%),
+    radial-gradient(ellipse 66% 63% at 4% 104%, #d39d87 7%, #f1c4a4 41%, transparent 80%),
+    linear-gradient(164deg, #fbf7ee 14%, #f4ebd7 61%, #f8e7de 76%, #ede1df);
+}
+:root[data-appearance=atelier], [data-sample=atelier] {
+  --shell-tint: #a9c5b1;
+  --cover-art:
+    radial-gradient(ellipse 59% 90% at 100% 4%, #92b5aa, #c5d9c8 44%, transparent 82%),
+    radial-gradient(ellipse 57% 49% at 71% 99%, #d8d5ad, transparent 83%),
+    linear-gradient(115deg, #f8f7ed 21%, #e2e8d5);
+}
+:root[data-appearance=proof], [data-sample=proof] {
+  --shell-tint: #aebfe9;
+  --cover-art:
+    radial-gradient(ellipse 63% 96% at 107% -5%, #3459b1 20%, #6486d6 46%, #b7cafa 58%, #e9f0ff 62%, #c0bce8 64%, #858ac4 68%, #bac0eb 74%, transparent 86%),
+    radial-gradient(ellipse 47% 120% at 97% 109%, #9faee3 8%, #c7cff4 42%, transparent 78%),
+    linear-gradient(116deg, #f6f6f4 26%, #e5eafa 68%, #c1caec);
+}
+.welcome {background-color: var(--paper); background-image: var(--cover-art);}
+.welcome-footer {background: color-mix(in srgb, var(--paper) 88%, transparent);}
+.app-header, .settings-nav, dialog .dialog-heading {
+  background-image: linear-gradient(110deg, transparent 27%, color-mix(in srgb, var(--shell-tint) 23%, transparent));
+}
+.workspace.has-document .editor-section {
+  background-image: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--shell-tint) 22%, transparent), transparent 72%);
+}
+.workspace.has-document .preview-stage {
+  background-image: linear-gradient(140deg, var(--reading-ground), color-mix(in srgb, var(--reading-ground) 80%, var(--shell-tint)));
+}
+
+/* One native radio group. Each miniature shows the corresponding type and composition. */
+.appearance-setting {min-width: 0; margin: 0 0 24px; padding: 0 0 24px; border: 0; border-bottom: 1px solid var(--line);}
+.appearance-setting legend {float: left; width: 100%; margin: 0 0 12px; padding: 0; font-size: 15px; font-weight: 600; color: var(--ink);}
+.appearance-choices {clear: both; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;}
+.appearance-choice {min-width: 0; cursor: pointer;}
+.appearance-specimen {
+  position: relative; display: flex; align-items: center; overflow: hidden; padding-inline: 12%;
+  height: 65px; color: var(--ink-strong); background: var(--paper) var(--cover-art); border: 1px solid var(--control-line);
+  font: 650 29px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.025em;
+}
+[data-sample=swiss] .appearance-specimen::after {content: ""; position: absolute; width: 13%; height: 3px; bottom: 9px; left: 12%; background: var(--accent);}
+[data-sample=folio] .appearance-specimen {justify-content: center; font: italic 29px/1 var(--display-serif); letter-spacing: -.055em;}
+[data-sample=folio] .appearance-specimen::after {content: ""; position: absolute; inset: 8px 15%; border-block: 1px solid var(--paper-line);}
+[data-sample=atelier] .appearance-specimen::after {content: ""; position: absolute; inset: 0 0 0 60%; background: var(--print-image) center / cover;}
+[data-sample=proof] .appearance-specimen {color: var(--accent); font: 500 26px/1 var(--display-mono); letter-spacing: -.025em;}
+[data-sample=proof] .appearance-specimen::after {content: ""; position: absolute; inset: 8px 0; border-block: 1px solid var(--accent);}
+.appearance-caption {display: flex; align-items: center; gap: 7px; margin-top: 4px; min-height: 29px; font-size: 13px; color: var(--ink);}
+.appearance-caption input {margin: 0; width: 15px; height: 15px; accent-color: var(--accent);}
+.appearance-choice:has(input:checked) .appearance-specimen {border-color: var(--accent); box-shadow: inset 0 -2px var(--accent);}
+.appearance-choice:has(input:checked) .appearance-caption {font-weight: 650;}
+.appearance-choice:hover .appearance-specimen {border-color: var(--ink-strong);}
+.appearance-choice:has(input:focus-visible) {outline: 2px solid var(--ink); outline-offset: 3px;}
+
+/* Book half-title: centered, airy, with a paired rule and a small imprint. */
+[data-appearance=folio] .welcome-copy {margin-inline: auto; text-align: center; width: min(100%, 850px);}
+[data-appearance=folio] .welcome-formats {font-family: var(--display-serif); font-size: 15px; font-style: italic; font-weight: 400; letter-spacing: .025em; color: var(--accent);}
+[data-appearance=folio] .welcome-formats::before, [data-appearance=folio] .welcome-formats::after {content: ""; width: 32px; height: 1px; background: var(--accent);}
+[data-appearance=folio] .welcome h2 {font: 500 clamp(44px, 5vw, 78px)/1.4 var(--display-serif); letter-spacing: .025em; margin: 20px 0;}
+[data-appearance=folio] .welcome-copy>p {margin: 0 auto; border: 0; padding: 0; font-size: 16px;}
+[data-appearance=folio] .welcome-actions, [data-appearance=folio] .welcome-shortcut {justify-content: center;}
+[data-appearance=folio] :is(.dialog-heading h2,.settings-page>h2) {font-family: var(--display-serif); font-weight: 600; letter-spacing: .035em;}
+[data-appearance=folio] .annotation-number {font-family: var(--display-serif); font-size: 16px; top: 15px;}
+
+/* Exhibition catalogue: a single print across from a short flush-left title. */
+[data-appearance=atelier] .welcome {
+  grid-template: minmax(min-content, 1fr) auto / minmax(0, 1.18fr) minmax(0, 1fr);
+  column-gap: clamp(24px, 6vw, 100px); padding-inline: clamp(32px, 8vw, 160px);
+}
+[data-appearance=atelier] .welcome::before {
+  content: ""; grid-area: 1 / 2; justify-self: start; align-self: center; width: min(100%, 45vh, 425px);
+  aspect-ratio: 4 / 5; background: var(--print-image) center / cover;
+}
+[data-appearance=atelier] .welcome-copy {grid-area: 1 / 1; margin: 0; padding-inline: 0;}
+[data-appearance=atelier] .welcome-formats::before {width: 8px; height: 8px;}
+[data-appearance=atelier] .welcome h2 {font-size: clamp(40px, 4.5vw, 76px); line-height: 1.25; font-weight: 570;}
+[data-appearance=atelier] .welcome-copy>p {border: 0; padding: 0;}
+[data-appearance=atelier] .welcome-footer {grid-column: 1 / -1; padding-inline: 0;}
+[data-appearance=atelier] .settings-nav {background-color: var(--soft);}
+
+/* Blue proof retains its registration rule and numerical typesetting. */
+[data-appearance=proof] .brand strong {color: var(--accent);}
+[data-appearance=proof] .welcome-formats {
+  color: var(--accent); font: 500 12px/1.5 var(--display-mono); letter-spacing: .035em;
+}
+[data-appearance=proof] .welcome-formats::before {height: 1px; width: 28px;}
+[data-appearance=proof] .welcome h2 {color: #182c59; font-weight: 600; line-height: 1.23;}
+[data-appearance=proof] .welcome-copy>p {border: 0; padding: 0;}
+[data-appearance=proof] :is(.annotation-number,.document-type,.workflow-number,.annotation-navigation,#pdf-page-count) {font-family: var(--display-mono); font-variant-numeric: tabular-nums;}
+[data-appearance=proof] .app-header {border-bottom-color: var(--accent);}
+[data-appearance=proof] .settings-nav-indicator {background: var(--selection);}
+.welcome-shortcut {flex-wrap: wrap;}
+@media (max-width: 760px) {
+  .appearance-choices {gap: 8px;}
+  .welcome {
+    background-image: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--paper) 66%, transparent) 42%, color-mix(in srgb, var(--paper) 76%, transparent) 82%), var(--cover-art);
+  }
+  [data-appearance=atelier] .welcome {grid-template: auto minmax(min-content, 1fr) auto / minmax(0, 1fr); padding-inline: clamp(22px, 8vw, 58px);}
+  [data-appearance=atelier] .welcome::before {grid-area: 1 / 1; width: 100%; aspect-ratio: auto; height: clamp(65px, 18dvh, 150px); margin-top: 24px; background-position: 50% 45%;}
+  [data-appearance=atelier] .welcome-copy {grid-area: 2 / 1; padding-block: 24px;}
+  [data-appearance=folio] .welcome h2 {font-size: clamp(33px, 7.6vw, 49px);}
+}
+@media (max-width: 520px) {
+  .appearance-choices {grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;}
+  .appearance-specimen {height: 48px;}
+  [data-appearance=atelier] .welcome h2, [data-appearance=proof] .welcome h2 {font-size: clamp(33px, 8vw, 43px);}
+}
+
+.sidebar {background: var(--paper);}
+.welcome-copy>p {color: var(--ink);}

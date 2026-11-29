@@ -148,7 +148,7 @@ jobs:
           retention-days: 7
 
   documents:
-    name: DOCX and PDF / Linux / Node ${{ matrix.node }}
+    name: Document formats / Linux / Node ${{ matrix.node }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

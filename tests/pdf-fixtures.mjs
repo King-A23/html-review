@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 const execute = promisify(execFile);
 const helper = fileURLToPath(new URL('./helpers/pdf-fixture.py', import.meta.url));
 export const PDF_PASSWORD = 'review-secret';
-export const PDF_VARIANTS = ['base','changed','inserted','moved','duplicated','deleted-text','chart-replacement','scan-change','encrypted','corrupt','oversized','page-limit'];
+export const PDF_VARIANTS = ['base','changed','inserted','moved','duplicated','added-text','deleted-text','chart-replacement','scan-change','encrypted','corrupt','oversized','page-limit'];
 let pythonPromise;
 export function fixturePython() {
   return pythonPromise ??= (async () => {

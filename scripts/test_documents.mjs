@@ -9,6 +9,8 @@ const files = [
   'docx-session.browser.mjs', 'docx-list-indent.browser.mjs',
   'pdf.browser.mjs', 'pdf-errors.browser.mjs', 'pdf-lifecycle.browser.mjs',
   'pdf-visual.browser.mjs', 'pdf-copy.browser.mjs', 'pdf-reading.browser.mjs',
+  'pptx-render.browser.mjs', 'pptx-targets.browser.mjs', 'pptx-workflow.browser.mjs', 'pptx-copy.browser.mjs', 'pptx-resilience.browser.mjs',
+  'discussion-workflow.browser.mjs', 'discussion-composer.browser.mjs', 'discussion-promotion.browser.mjs', 'multi-document.browser.mjs',
   'workflow.browser.mjs', 'ux-flow.browser.mjs', 'location-candidates.browser.mjs',
   'reading-tools.browser.mjs', 'frontend-robustness.browser.mjs', 'review-navigation.browser.mjs',
 ];

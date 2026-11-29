@@ -7,14 +7,26 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-export function validateRelease({version, sha, release, ciRuns, files, published = false, tagSha = null}) {
+function standaloneAssets(version) {
+  return ['html-review.html', `html-review-v${version}.zip`, 'SHA256SUMS.txt'];
+}
+
+function macDmgAsset(version) {
+  return `HTML-Review-${version}-arm64.dmg`;
+}
+
+export function validateRelease({version, sha, release, ciRuns, files, published = false, tagSha = null, requireMacDmg = false}) {
   assert.equal(release.tagName, `v${version}`, 'Release tag must match package version');
   assert(!published || !release.isDraft, 'Publication gate requires a public release');
   if (release.isDraft) assert.equal(release.targetCommitish, sha, 'Draft target must be the exact tested commit');
   if (!release.isDraft || tagSha) assert.equal(tagSha, sha, 'Release tag must resolve to the tested commit');
   assert(ciRuns.some(run => run.headSha === sha && run.status === 'completed' && run.conclusion === 'success'), 'Successful default-branch push CI is required for this exact commit');
-  const names = ['html-review.html', `html-review-v${version}.zip`, 'SHA256SUMS.txt'];
-  assert.deepEqual(release.assets.map(asset => asset.name).sort(), names.slice().sort(), 'Release must have exactly the three expected assets');
+  const names = standaloneAssets(version);
+  const dmgName = macDmgAsset(version);
+  const dmg = release.assets.find(asset => asset.name === dmgName);
+  assert(!requireMacDmg || dmg, `Release must include ${dmgName}`);
+  const expectedNames = dmg ? [...names, dmgName] : names.slice();
+  assert.deepEqual(release.assets.map(asset => asset.name).sort(), expectedNames.sort(), 'Release must have exactly the expected assets');
   const report = {};
   for (const name of names) {
     const {local, remote} = files[name];
@@ -29,6 +41,15 @@ export function validateRelease({version, sha, release, ciRuns, files, published
   assert(files['html-review.html'].local.includes(Buffer.from(`name="html-review-version" content="${version}"`)), 'Standalone version metadata must match');
   const expectedSums = names.slice(0, 2).map(name => `${report[name].sha256}  ${name}\n`).join('');
   assert.equal(files['SHA256SUMS.txt'].local.toString('utf8'), expectedSums, 'SHA256SUMS must identify these exact assets');
+  if (dmg) {
+    const {remote} = files[dmgName];
+    assert.equal(dmg.state, 'uploaded', `Upload must be complete: ${dmgName}`);
+    assert(remote.length > 0, `Installer must not be empty: ${dmgName}`);
+    assert.equal(dmg.size, remote.length, `Asset size differs: ${dmgName}`);
+    const sha256 = createHash('sha256').update(remote).digest('hex');
+    assert.equal(dmg.digest, `sha256:${sha256}`, `GitHub asset digest differs: ${dmgName}`);
+    report[dmgName] = {bytes: remote.length, sha256};
+  }
   return {version, sha, draft: release.isDraft, assets: report};
 }
 
@@ -36,7 +57,8 @@ async function main() {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const gh = args => execFileSync('gh', args, {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   const json = args => JSON.parse(gh(args));
-  const {version} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+  const {version, build} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+  const requireMacDmg = build?.mac?.target?.some(target => target.target === 'dmg' && target.arch?.includes('arm64')) ?? false;
   const tag = process.argv.slice(2).find(value => !value.startsWith('--')) || `v${version}`;
   assert.equal(tag, `v${version}`, 'Requested release must match the checked-out version');
   assert(/^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(tag), 'Invalid release tag');
@@ -58,10 +80,15 @@ async function main() {
   catch (error) {if (!release.isDraft || !String(error.stderr).includes('HTTP 404')) throw error;}
   const directory = await mkdtemp(path.join(tmpdir(), 'html-review-release-preflight-'));
   try {
-    gh(['release', 'download', tag, '--dir', directory, '--pattern', 'html-review.html', '--pattern', `html-review-v${version}.zip`, '--pattern', 'SHA256SUMS.txt']);
+    const names = standaloneAssets(version);
+    const dmgName = macDmgAsset(version);
+    const hasMacDmg = release.assets.some(asset => asset.name === dmgName);
+    const downloads = hasMacDmg ? [...names, dmgName] : names;
+    gh(['release', 'download', tag, '--dir', directory, ...downloads.flatMap(name => ['--pattern', name])]);
     const files = {};
-    for (const name of ['html-review.html', `html-review-v${version}.zip`, 'SHA256SUMS.txt']) files[name] = {local: await readFile(path.join(root, 'dist', name)), remote: await readFile(path.join(directory, name))};
-    const report = validateRelease({version, sha, release, ciRuns, files, tagSha, published: process.argv.includes('--published')});
+    for (const name of names) files[name] = {local: await readFile(path.join(root, 'dist', name)), remote: await readFile(path.join(directory, name))};
+    if (hasMacDmg) files[dmgName] = {remote: await readFile(path.join(directory, dmgName))};
+    const report = validateRelease({version, sha, release, ciRuns, files, tagSha, requireMacDmg, published: process.argv.includes('--published')});
     report.releaseUrl = release.url; report.ciUrl = ciRuns[0].url;
     await mkdir(path.join(root, 'test-results'), {recursive: true});
     await writeFile(path.join(root, 'test-results/release-preflight.json'), JSON.stringify(report, null, 2) + '\n');

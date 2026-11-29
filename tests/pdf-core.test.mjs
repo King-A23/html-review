@@ -28,6 +28,19 @@ test('PDF supports region, single physical page and whole-document scopes',async
  const leading=await core.importSource({name:'leading.pdf',bytes:new TextEncoder().encode('junk\n%PDF-1.4\n%%EOF')});await core.validateData(leading);
  await assert.rejects(core.importSource({name:'bad.pdf',bytes:new TextEncoder().encode('not PDF')}),/PDF/);
 });
+test('PDF accepts an optional captured page count and checks selection bounds',async()=>{
+ const data=await fixture(),target=annotation(data).target;
+ target.pdf.pages[0].pageNumber=2;
+ assert.doesNotThrow(()=>core.validatePdfTarget(target));
+ for(const pageCount of [null,0,1,1.5,'2',1001]){
+  target.pdf.pageCount=pageCount;
+  assert.throws(()=>core.validatePdfTarget(target),/PDF.*页/);
+ }
+ for(const pageCount of [2,1000]){
+  target.pdf.pageCount=pageCount;
+  assert.doesNotThrow(()=>core.validatePdfTarget(target));
+ }
+});
 test('PDF rejects malformed coordinates, nonfinite numbers, UTF-16 ranges, scopes and snapshot caches',async()=>{
  const good=await fixture();good.annotations=[annotation(good)];
  for(const mutate of [d=>d.schemaVersion=1,d=>d.source.encoding='utf-8',d=>d.source.adapterVersion='2',d=>d.index=[],d=>d.source.textIndex=[],d=>delete d.annotations[0].target.pdf,d=>d.annotations[0].kind='element',d=>d.annotations[0].target.pdf.pages[0].rects[0][0]=-21,d=>d.annotations[0].target.pdf.pages[0].quads[0][0]=Infinity,d=>d.annotations[0].target.pdf.pages[0].viewBox[2]=-20,d=>d.annotations[0].target.pdf.pages[0].rotation=45,d=>d.annotations[0].target.pdf.pages[0].userUnit=0,d=>d.annotations[0].target.pdf.pages[0].fingerprint.textSha256='bad',d=>d.annotations[0].target.pdf.pages[0].segments[0].end=4,d=>d.annotations[0].target.pdf.pages[0].segments[0].start=-1,d=>d.annotations[0].target.pdf.pages.push({...d.annotations[0].target.pdf.pages[0]}),d=>{d.annotations[0].kind='page';d.annotations[0].target.kind='page';d.annotations[0].target.scope='whole-document';}]) {
@@ -41,5 +54,8 @@ test('PDF target history follows its own kind and retains old source versions af
  const note=newer.annotations[0];note.revision=2;note.targetHistory=[{revision:1,at:old.updatedAt,target:clone(note.target)}];note.kind='region';note.target.kind='region';
  await core.validateData(newer);assert.notEqual(note.target.pdf.sourceSha256,newer.source.sha256);
  const bad=clone(newer);bad.annotations[0].targetHistory[0].target={kind:'page',scope:'whole-document'};await assert.rejects(core.validateData(bad),/历史/);
- const result=core.applyAgentResults(newer,{format:'html-review-results',schemaVersion:1,batchId:'pdf-done',results:[{id:note.id,revision:2,annotationUpdatedAt:note.updatedAt,status:'resolved',summary:'完成',by:'agent'}]});assert.equal(result.data.annotations[0].status,'resolved');
+ const result=core.applyAgentResults(newer,{format:'html-review-results',schemaVersion:1,batchId:'pdf-done',results:[{id:note.id,revision:2,annotationUpdatedAt:note.updatedAt,status:'resolved',summary:'已删除',by:'agent',changeType:'deleted'}]});
+ await core.validateData(result.data);
+ assert.equal(result.data.annotations[0].history[0].changeType,'deleted');
+ assert.deepEqual(result.data.annotations[0].target,note.target);
 });

@@ -1,17 +1,20 @@
 {
   "name": "html-review",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "离线可用的 HTML、Word 和 PDF 文档审阅与 agent 交接工具",
+  "description": "离线可用的 HTML、Word、PowerPoint 和 PDF 文档审阅与 agent 交接工具",
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/build.mjs --check",
     "test": "node scripts/test.mjs",
+    "test:multi-document": "node tests/multi-document.browser.mjs && node tests/multi-document.desktop.mjs",
+    "test:discussions": "node tests/discussion-workflow.browser.mjs && node tests/discussion-composer.browser.mjs && node tests/discussion-promotion.browser.mjs",
     "test:documents": "node scripts/test_documents.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:bridge": "node tests/bridge.browser.mjs",
     "test:session": "node tests/session.browser.mjs",
     "test:usability": "node tests/usability.e2e.mjs",
+    "test:appearance": "node tests/appearance.browser.mjs",
     "test:ui": "node tests/ui.e2e.mjs",
     "test:motion": "node tests/motion.e2e.mjs",
     "test:reload": "node tests/local-reload.browser.mjs",
@@ -42,7 +45,13 @@
     "test:frontend-robustness": "node tests/frontend-robustness.browser.mjs",
     "test:review-navigation": "node tests/review-navigation.browser.mjs",
     "test:reading-tools": "node tests/reading-tools.browser.mjs",
-    "release:verify": "node scripts/verify_release.mjs"
+    "release:verify": "node scripts/verify_release.mjs",
+    "desktop:dev": "npm run build && electron .",
+    "desktop:pack": "npm run build && electron-builder --mac --dir",
+    "desktop:dist": "npm run build && electron-builder --mac dmg zip",
+    "test:desktop": "node --test tests/desktop-files.test.cjs && node tests/desktop.e2e.mjs",
+    "test:desktop:packaged": "node tests/desktop-packaged.smoke.mjs",
+    "test:pptx": "node tests/pptx-render.browser.mjs && node tests/pptx-targets.browser.mjs && node tests/pptx-workflow.browser.mjs && node tests/pptx-copy.browser.mjs && node tests/pptx-resilience.browser.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -51,6 +60,8 @@
     "html-review": "bin/html-review.mjs"
   },
   "devDependencies": {
+    "electron": "44.7.0",
+    "electron-builder": "26.15.3",
     "esbuild": "0.25.12",
     "playwright": "1.62.0"
   },
@@ -64,9 +75,99 @@
     "url": "https://github.com/King-A23/html-review/issues"
   },
   "dependencies": {
+    "@aiden0z/pptx-renderer": "1.4.0",
     "@xmldom/xmldom": "0.8.15",
     "jszip": "3.10.2",
     "mammoth": "1.13.0",
     "pdfjs-dist": "6.4.299"
-  }
+  },
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "org.htmlreview.desktop",
+    "productName": "HTML Review",
+    "directories": {
+      "output": "dist/desktop"
+    },
+    "files": [
+      "desktop/**/*.cjs",
+      "desktop/path-picker.html",
+      "index.html",
+      "package.json",
+      "LICENSE",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "icon": "desktop/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "fileAssociations": [
+        {
+          "ext": [
+            "html",
+            "htm",
+            "xhtml"
+          ],
+          "name": "HTML Document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": "docx",
+          "name": "Word Document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": "pptx",
+          "name": "PowerPoint Presentation",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": "pdf",
+          "name": "PDF Document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": "json",
+          "name": "HTML Review Annotations",
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "HTML Review",
+      "contents": [
+        {
+          "x": 130,
+          "y": 160
+        },
+        {
+          "x": 410,
+          "y": 160,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  },
+  "author": "Yuchen An"
 }

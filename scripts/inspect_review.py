@@ -11,7 +11,7 @@ import sys
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from zipfile import ZipFile, BadZipFile
+from zipfile import BadZipFile, ZipFile
 from xml.etree import ElementTree as ET
 
 
@@ -146,6 +146,9 @@ def validate_pdf_target(target):
     mapping = target.get("pdf")
     if not isinstance(mapping, dict) or mapping.get("adapterVersion") != "1" or not digest(mapping.get("sourceSha256")):
         raise ValueError("PDF 目标源文件定位无效")
+    page_count = mapping.get("pageCount", 10000)
+    if "pageCount" in mapping and (not integer(page_count) or not 1 <= page_count <= 1000):
+        raise ValueError("PDF 总页数无效")
     pages = mapping.get("pages")
     if not isinstance(pages, list) or len(pages) > 10000:
         raise ValueError("PDF 页定位无效")
@@ -157,7 +160,7 @@ def validate_pdf_target(target):
         raise ValueError("PDF 目标页数无效")
     previous = 0
     for page in pages:
-        if not isinstance(page, dict) or not integer(page.get("pageNumber")) or not previous < page["pageNumber"] <= 10000:
+        if not isinstance(page, dict) or not integer(page.get("pageNumber")) or not previous < page["pageNumber"] <= page_count:
             raise ValueError("PDF 页码无效")
         previous = page["pageNumber"]
         box = page.get("viewBox")
@@ -224,25 +227,165 @@ def validate_pdf_targets(data):
             validate_pdf_target(event.get("target"))
 
 
+def validate_pptx_target(target):
+    def check_string(value, maximum, empty=False):
+        if not isinstance(value, str) or string_length(value) > maximum or (not empty and not value.strip()):
+            raise ValueError("PPTX 定位文字无效")
+
+    if (not isinstance(target, dict) or target.get("kind") not in ("text", "element", "region", "page")
+            or "docx" in target or "pdf" in target):
+        raise ValueError("PPTX 目标类型无效")
+    mapping = target.get("pptx")
+    if (not isinstance(mapping, dict) or mapping.get("adapterVersion") != "1"
+            or not isinstance(mapping.get("sourceSha256"), str) or not SHA256_RE.fullmatch(mapping["sourceSha256"])):
+        raise ValueError("PPTX 批注缺少源文档定位")
+    kind = target["kind"]
+    slide, shape, sub, area, span = (mapping.get(key) for key in ("slide", "object", "sub", "rect", "range"))
+    if kind == "page" and target.get("scope") == "whole-document":
+        if any(key in mapping for key in ("slide", "object", "sub", "rect", "range")):
+            raise ValueError("整份 PPTX 意见不应包含局部位置")
+        return
+    if (not isinstance(slide, dict) or type(slide.get("index")) is not int or not 1 <= slide["index"] <= 1000
+            or not isinstance(slide.get("part"), str) or len(slide["part"]) > 512
+            or not re.fullmatch(r"ppt/slides/[a-zA-Z0-9_.-]+[.]xml", slide["part"])):
+        raise ValueError("PPTX 幻灯片定位无效")
+    check_string(slide.get("id"), 256)
+    for key in ("title", "fingerprint"):
+        if key in slide:
+            check_string(slide[key], 4096, True)
+    if "object" in mapping or kind in ("element", "text"):
+        if not isinstance(shape, dict):
+            raise ValueError("PPTX 批注缺少对象")
+        check_string(shape.get("id"), 256)
+        check_string(shape.get("type"), 80)
+        if "qualifiedId" in shape:
+            check_string(shape["qualifiedId"], 256)
+        for key in ("name", "creationId", "fingerprint"):
+            if key in shape:
+                check_string(shape[key], 4096, True)
+        if "path" in shape:
+            if not isinstance(shape["path"], list) or len(shape["path"]) > 32:
+                raise ValueError("PPTX 对象路径无效")
+            for step in shape["path"]:
+                check_string(step, 256)
+        if "preview" in shape and (not isinstance(shape["preview"], str) or len(shape["preview"]) > 60 * 1024
+                or not re.fullmatch(r"data:image/png;base64,[a-zA-Z0-9+/]+={0,2}", shape["preview"])):
+            raise ValueError("PPTX 对象预览无效")
+    if "sub" in mapping:
+        if not isinstance(sub, dict) or not shape:
+            raise ValueError("PPTX 子对象无效")
+        check_string(sub.get("type"), 80)
+        for key in ("row", "column", "series", "point"):
+            if key in sub and (type(sub[key]) is not int or not 0 <= sub[key] <= 1000000):
+                raise ValueError("PPTX 子对象索引无效")
+        for key in ("id", "label", "value"):
+            if key in sub and not (key == "value" and type(sub[key]) in (int, float) and math.isfinite(sub[key])):
+                check_string(sub[key], 20000, True)
+    if "rect" in mapping or kind == "region":
+        if (not isinstance(area, list) or len(area) != 4 or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in area)
+                or not area[2] or not area[3] or area[0] + area[2] > 1.000001 or area[1] + area[3] > 1.000001):
+            raise ValueError("PPTX 区域超出幻灯片")
+    if kind == "text":
+        quote = target.get("quote")
+        if not isinstance(quote, dict):
+            raise ValueError("PPTX 缺少选中原文")
+        check_string(quote.get("exact"), 20000)
+        for key in ("prefix", "suffix"):
+            if key in quote:
+                check_string(quote[key], 20000, True)
+        if "range" in mapping and (not isinstance(span, dict)
+                or any(type(span.get(key)) is not int for key in ("start", "end"))
+                or not 0 <= span["start"] < span["end"] <= 1000000
+                or span["end"] - span["start"] != string_length(quote["exact"])):
+            raise ValueError("PPTX 选区偏移无效")
+
+
+def validate_pptx_targets(data):
+    source = data["source"]
+    cache_keys = ("preview", "index", "pageIndex", "textIndex", "previewHtml", "html")
+    if (source.get("type") != "pptx" or source.get("adapterVersion") != "1" or "encoding" in source
+            or not 4 <= source["byteLength"] <= 20 * 1024 * 1024 or data.get("resources") != []
+            or any(key in record for record in (data, source) for key in cache_keys)):
+        raise ValueError("PPTX 源文件元数据无效")
+    for annotation in data["annotations"]:
+        target = annotation.get("target")
+        if (not isinstance(annotation.get("comment"), str) or not annotation["comment"].strip()
+                or string_length(annotation["comment"]) > 50000 or not valid_time(annotation.get("createdAt"))
+                or not isinstance(target, dict) or annotation.get("kind") != target.get("kind")):
+            raise ValueError("PPTX 批注类型、意见或时间无效")
+        validate_pptx_target(target)
+        if "view" in annotation:
+            validate_dimensions(annotation["view"])
+        for event in annotation.get("targetHistory", []):
+            validate_pptx_target(event["target"])
+
+
+def validate_pptx_package(raw):
+    if not raw.startswith(b"PK\x03\x04"):
+        raise ValueError("PPTX 缺少有效的 ZIP 文件头")
+    with bounded_office_archive(raw, "PPTX", "ppt/presentation.xml") as archive:
+        if any(info.flag_bits & 1 for info in archive.infolist()):
+            raise ValueError("PPTX ZIP 含加密内容")
+        if "[Content_Types].xml" not in archive.namelist():
+            raise ValueError("PPTX ZIP 缺少内容类型声明")
+
+
+def pptx_evidence(data, raw):
+    records = []
+    with bounded_office_archive(raw, "PPTX", "ppt/presentation.xml") as archive:
+        names = set(archive.namelist())
+        slides = {}
+        for annotation in data["annotations"]:
+            mapping = annotation["target"]["pptx"]
+            if mapping["sourceSha256"] != data["source"]["sha256"] or "slide" not in mapping:
+                continue
+            part = mapping["slide"]["part"]
+            record = {"id": annotation["id"], "slidePart": part}
+            if part in names and part not in slides:
+                raw_slide = archive.read(part)
+                if re.search(br"<!\s*(?:DOCTYPE|ENTITY)\b", raw_slide.replace(b"\x00", b""), re.I):
+                    raise ValueError("PPTX XML 不允许 DTD 或实体声明")
+                try:
+                    slides[part] = ET.fromstring(raw_slide)
+                except ET.ParseError as error:
+                    raise ValueError(f"PPTX XML 无效：{part}") from error
+            root = slides.get(part)
+            record["slidePartPresent"] = root is not None
+            if root is not None and "object" in mapping:
+                shape_id = mapping["object"]["id"]
+                nodes = [element for element in root.iter()
+                         if element.tag.rsplit("}", 1)[-1] == "cNvPr" and element.get("id") == shape_id]
+                record["matchingObjectNames"] = [node.get("name", "") for node in nodes]
+            records.append(record)
+    return records
+
+
 def validate_pdf_header(raw):
     if not re.search(br"%PDF-[0-9]\.[0-9]", raw[:1024]):
         raise ValueError("PDF 缺少有效的 %PDF- 文件头")
 
 
-def bounded_docx_archive(raw):
-    archive = ZipFile(io.BytesIO(raw))
+def bounded_office_archive(raw, label, required_part):
+    try:
+        archive = ZipFile(io.BytesIO(raw))
+    except BadZipFile as error:
+        raise ValueError(f"{label} ZIP 无效") from error
     entries = archive.infolist()
     if len(entries) > 3000 or sum(info.file_size for info in entries) > 100 * 1024 * 1024:
         archive.close()
-        raise ValueError("DOCX ZIP 超出 3000 文件或 100 MiB 解压大小限制")
+        raise ValueError(f"{label} ZIP 超出 3000 文件或 100 MiB 解压大小限制")
     names = [info.filename for info in entries]
     if len(set(names)) != len(names) or any(name.startswith("/") or "\\" in name or ".." in name.split("/") for name in names):
         archive.close()
-        raise ValueError("DOCX ZIP 含重复或不安全路径")
-    if "word/document.xml" not in names:
+        raise ValueError(f"{label} ZIP 含重复或不安全路径")
+    if required_part not in names:
         archive.close()
-        raise ValueError("DOCX ZIP 缺少 word/document.xml")
+        raise ValueError(f"{label} ZIP 缺少 {required_part}")
     return archive
+
+
+def bounded_docx_archive(raw):
+    return bounded_office_archive(raw, "DOCX", "word/document.xml")
 
 
 def read_docx_xml(archive, part):
@@ -478,6 +621,8 @@ def validate_dimensions(value):
 
 
 def validate_history_target(target):
+    if isinstance(target, dict) and "pptx" in target:
+        return validate_pptx_target(target)
     if isinstance(target, dict) and "pdf" in target:
         return validate_pdf_target(target)
     """Validate historical HTML anchors by their own kind, without source evidence lookup."""
@@ -589,6 +734,23 @@ def validate_history_target(target):
             validate_dimensions(target[key])
 
 
+def validate_text_change(result):
+    for field, label in (("replacementText", "改后文字"), ("addedText", "新增文字")):
+        if field not in result:
+            continue
+        value = result[field]
+        if result["status"] != "resolved":
+            raise ValueError(f"仅已完成的处理结果可提供{label}")
+        if not isinstance(value, str) or not value.strip() or string_length(value) > 6000:
+            raise ValueError(f"{label}须为非空字符串，最多 6000 个 UTF-16 码元")
+    if "addedText" in result and ("replacementText" in result or "changeType" in result):
+        raise ValueError("新增文字、改后文字和删除标记只能填写一项")
+    if "changeType" in result and (
+        result["changeType"] != "deleted" or result["status"] != "resolved" or "replacementText" in result
+    ):
+        raise ValueError("删除回报仅适用于已完成的结果，且不能同时提供改后文字")
+
+
 def validate_target_history(annotation, revision):
     history = annotation.get("targetHistory", [])
     if not isinstance(history, list) or len(history) > 100:
@@ -603,6 +765,57 @@ def validate_target_history(annotation, revision):
             validate_dimensions(event["view"])
         if not valid_time(event.get("at")):
             raise ValueError("重新定位历史时间无效")
+
+
+DISCUSSION_LIMIT = 200
+
+
+def discussion_awaiting_reply(annotation):
+    if annotation.get("intent") != "discussion":
+        return False
+    replies = annotation.get("replies", [])
+    return not replies or replies[-1]["author"] != "agent" or replies[-1]["revision"] != annotation.get("revision", 1)
+
+
+def validate_discussion(annotation, revision, status, history):
+    intent = annotation.get("intent", "change")
+    if intent not in ("change", "discussion"):
+        raise ValueError("批注意图无效")
+    if "discussionSource" in annotation:
+        source = annotation["discussionSource"]
+        if (intent != "change" or not isinstance(source, dict) or source.get("annotationId") == annotation["id"]
+                or any(not isinstance(value, str) or not value.strip() or string_length(value) > 200
+                       for value in (source.get("annotationId"), source.get("replyId")))):
+            raise ValueError("修改要求的来源讨论无效")
+    replies = annotation.get("replies", [])
+    if not isinstance(replies, list) or len(replies) > DISCUSSION_LIMIT:
+        raise ValueError("讨论记录无效或超过 200 条")
+    if intent == "change":
+        if replies:
+            raise ValueError("修改批注不能包含讨论回复")
+        return
+    if status != "open" or history:
+        raise ValueError("讨论不能使用修改批注的处理状态或记录")
+    ids = set()
+    previous_revision = 0
+    for reply in replies:
+        if not isinstance(reply, dict) or reply.get("author") not in ("agent", "user") or not valid_time(reply.get("createdAt")):
+            raise ValueError("讨论回复无效")
+        reply_id = reply.get("id")
+        if not isinstance(reply_id, str) or not reply_id.strip() or string_length(reply_id) > 200 or reply_id in ids:
+            raise ValueError("讨论回复 ID 无效或重复")
+        ids.add(reply_id)
+        text = reply.get("text")
+        if not isinstance(text, str) or not text.strip() or string_length(text) > 4000:
+            raise ValueError("讨论回复文字无效")
+        if reply["author"] == "agent":
+            reply_revision = reply.get("revision")
+            if type(reply_revision) is not int or not previous_revision < reply_revision <= revision or not valid_time(reply.get("annotationUpdatedAt")):
+                raise ValueError("讨论回复版本无效")
+            previous_revision = reply_revision
+            by = reply.get("by")
+            if not isinstance(by, str) or not by.strip() or string_length(by) > 200:
+                raise ValueError("讨论回复者无效")
 
 
 def normalize_annotations(annotations):
@@ -628,6 +841,7 @@ def normalize_annotations(annotations):
         history = annotation.get("history", [])
         if not isinstance(history, list) or len(history) > 500:
             raise ValueError("批注历史无效：" + annotation_id)
+        validate_discussion(annotation, revision, status, history)
         batches = set()
         previous_revision = 0
         for event in history:
@@ -643,6 +857,7 @@ def normalize_annotations(annotations):
                 raise ValueError("批注历史状态无效：" + annotation_id)
             if not isinstance(event.get("summary"), str) or string_length(event["summary"]) > 4000:
                 raise ValueError("批注历史说明无效：" + annotation_id)
+            validate_text_change(event)
             if not isinstance(event.get("by"), str) or not event["by"].strip() or string_length(event["by"]) > 200 or not valid_time(event.get("at")):
                 raise ValueError("批注历史作者或时间无效：" + annotation_id)
             if "annotationUpdatedAt" in event and not valid_time(event["annotationUpdatedAt"]):
@@ -652,6 +867,10 @@ def normalize_annotations(annotations):
 
 
 def task_state(annotation):
+    if annotation.get("intent") == "discussion":
+        if not discussion_awaiting_reply(annotation):
+            return "completed"
+        return "new" if annotation.get("revision", 1) == 1 else "updated"
     if annotation.get("status", "open") == "resolved":
         return "completed"
     history = annotation.get("history", [])
@@ -665,14 +884,21 @@ def task_state(annotation):
 def read_review(review_path):
     """Read and validate a review independently of the current source file."""
     data, input_kind = read_review_data(review_path)
-    if not isinstance(data, dict) or type(data.get("schemaVersion")) is not int or data["schemaVersion"] not in (1, 2, 3):
+    if not isinstance(data, dict) or type(data.get("schemaVersion")) is not int or data["schemaVersion"] not in (1, 2, 3, 4):
         raise ValueError("不支持的数据格式或版本")
     source, expected = require_source(data)
     normalize_annotations(data["annotations"])
+    if data["schemaVersion"] != 4 and (source.get("type") == "pptx" or any(
+            isinstance(target, dict) and "pptx" in target
+            for annotation in data["annotations"]
+            for target in [annotation.get("target"), *(event["target"] for event in annotation.get("targetHistory", []))])):
+        raise ValueError("PPTX 必须使用格式版本 4")
     if data["schemaVersion"] == 2:
         validate_docx_targets(data, expected)
     elif data["schemaVersion"] == 3:
         validate_pdf_targets(data)
+    elif data["schemaVersion"] == 4:
+        validate_pptx_targets(data)
     elif source.get("type") in ("docx", "pdf") or any("pdf" in (annotation.get("target") or {}) or any("pdf" in event["target"] for event in annotation.get("targetHistory", [])) for annotation in data["annotations"]):
         raise ValueError("DOCX / PDF 必须使用对应 schemaVersion")
 
@@ -684,6 +910,8 @@ def read_review(review_path):
             docx_evidence(data, base64.b64decode(source["base64"], validate=True))
         elif data["schemaVersion"] == 3:
             validate_pdf_header(base64.b64decode(source["base64"], validate=True))
+        elif data["schemaVersion"] == 4:
+            validate_pptx_package(base64.b64decode(source["base64"], validate=True))
     elif data.get("format") == ANNOTATIONS_FORMAT:
         validate_lightweight_data(data)
     else:
@@ -708,6 +936,9 @@ def inspect(review_path, original_path):
         validate_pdf_header(actual_bytes)
         print("原文件类型： PDF；适配器版本：", source["adapterVersion"])
         print("PDF 仅校验哈希和定位元数据；未解析或验证页面文字与页面指纹。坐标为原始 PDF 用户空间。")
+    elif data["schemaVersion"] == 4:
+        validate_pptx_package(actual_bytes)
+        print("原文件类型： PPTX；适配器版本：", source["adapterVersion"])
     else:
         print("文本编码：", source.get("encoding", "未注明"))
     print("批注数量：", len(data["annotations"]))
@@ -729,6 +960,9 @@ def inspect(review_path, original_path):
     if data["schemaVersion"] == 2:
         print("DOCX 对应原文证据：")
         print(json.dumps(docx_evidence(data, actual_bytes), ensure_ascii=False, indent=2))
+    if data["schemaVersion"] == 4:
+        print("PPTX 幻灯片部件与对象证据：")
+        print(json.dumps(pptx_evidence(data, actual_bytes), ensure_ascii=False, indent=2))
     if data["format"] == ANNOTATIONS_FORMAT:
         print("版本校验通过：轻量批注不含源文件快照；可结合收到的原文件、批注和上下文逐条定位。")
     else:
@@ -738,7 +972,7 @@ def inspect(review_path, original_path):
 
 if __name__ == "__main__":
     configure_stdio()
-    usage = "用法：python inspect_review.py 批注副本.review.html|.review.html.gz|.review.json 原始.html|原始.docx|原始.pdf"
+    usage = "用法：python inspect_review.py 批注副本.review.html|.review.html.gz|.review.json 原始.html|原始.docx|原始.pdf|原始.pptx"
     if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
         print(usage)
         raise SystemExit(0)

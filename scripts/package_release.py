@@ -16,8 +16,9 @@ FILES = (
     "docs/media/demo.gif", "docs/media/demo.mp4", "docs/media/social-preview.png", "docs/media/README.md",
     "docs/media/documents-demo.mp4", "docs/media/documents-demo.gif",
     "docs/media/licenses/HyperFrames-SFX-CREDITS.md", "docs/media/licenses/OFL-NotoSansSC.txt", "docs/media/licenses/OFL-JetBrainsMono.txt",
+    "src/art/atelier-print.webp",
     "scripts/inspect_review.py", "scripts/update_review.py",
-    "scripts/build.mjs", "scripts/package_release.py", "scripts/capture_docs.mjs", "scripts/build_site.mjs",
+    "scripts/build.mjs", "scripts/pptx-bundle.mjs", "scripts/package_release.py", "scripts/capture_docs.mjs", "scripts/build_site.mjs",
     "package.json", "package-lock.json", "bin/html-review.mjs", ".gitattributes",
     "scripts/verify_release.mjs", "scripts/test.mjs", "scripts/test_documents.mjs", "scripts/python.mjs", "tests/pdf-requirements.txt",
     "scripts/capture_documents.mjs", "scripts/create_document_examples.py",
@@ -32,10 +33,12 @@ def package(output):
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").rglob("*.md")
                     if p.is_file())
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "examples").rglob("*")
-                    if p.is_file() and p.suffix in (".html", ".svg", ".css", ".js", ".md", ".docx", ".pdf", ".json"))
+                    if p.is_file() and p.suffix in (".html", ".svg", ".css", ".js", ".md", ".docx", ".pptx", ".pdf", ".json"))
     paths += sorted(p.relative_to(ROOT).as_posix() for folder in ("src", "tests", "site")
                     for p in (ROOT / folder).iterdir()
-                    if p.is_file() and p.suffix in (".mjs", ".js", ".css", ".html", ".svg", ".py"))
+                    if p.is_file() and p.suffix in (".mjs", ".cjs", ".js", ".css", ".html", ".svg", ".py"))
+    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "desktop").iterdir()
+                    if p.is_file() and p.suffix in (".cjs", ".html", ".icns"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests/helpers").rglob("*.py")
                     if p.is_file())
     contents = {}
