@@ -89,40 +89,27 @@
       if (animation) scopeAnimations.set(element, animation);
     }
   }
-  const notice = $('status').closest('.notice-surface');
-  let noticeAnimation=null,noticeTimer=null,noticeRevision=0,noticeDeadline=0,noticeRemaining=0;
-  function stopNoticeTimer(){clearTimeout(noticeTimer);noticeTimer=null;}
-  function dismissFeedback() {
-    stopNoticeTimer();noticeRemaining=0;
-    const status=$('status');if(status.hidden)return;
-    const revision=++noticeRevision,opacity=Number(getComputedStyle(notice).opacity),transform=getComputedStyle(notice).transform;
-    noticeAnimation?.cancel();notice.inert=true;notice.dataset.motion='closing';
-    const finish=()=>{if(revision!==noticeRevision)return;status.hidden=true;$('status-dismiss').hidden=true;noticeAnimation?.cancel();noticeAnimation=null;notice.inert=false;delete notice.dataset.motion;};
-    noticeAnimation=animate(notice,[{opacity,transform},{opacity:0,transform:'translateY(6px)'}],{duration:140,fill:'both'});
-    if(noticeAnimation)noticeAnimation.finished.then(finish,()=>{});else finish();
+  const status = $('status');
+  const notice = status.closest('.notice-surface');
+  const dismiss = $('status-dismiss');
+  let feedbackOpener = null;
+  function feedback(message,{error=false,progress=false,action=null}={}) {
+    const show = Boolean(message && (error || progress || action));
+    if (show && status.hidden) feedbackOpener = document.activeElement;
+    if (!show && notice.contains(document.activeElement)) {
+      const target = feedbackOpener !== document.body && feedbackOpener?.getClientRects().length && !feedbackOpener.disabled ? feedbackOpener : $('open-button');
+      target.focus({preventScroll:true});
+    }
+    status.textContent = message;
+    if (action) status.append(' ', action);
+    status.hidden = !show;
+    status.classList.toggle('error', error && show);
+    notice.dataset.progress = String(progress && show);
+    dismiss.hidden = !show || progress;
+    const announcement = $('operation-announcement');
+    if (announcement.textContent !== message) announcement.textContent = message;
   }
-  function scheduleNotice() {
-    stopNoticeTimer();if(!noticeRemaining)return;
-    noticeDeadline=performance.now()+noticeRemaining;noticeTimer=setTimeout(()=>{
-      noticeTimer=null;
-      if(notice.matches(':hover,:focus-within') || $('status').querySelector('button')){noticeRemaining=1500;return;}
-      dismissFeedback();
-    },noticeRemaining);
-  }
-  function feedback(message,{error=false,duration=0}={}) {
-    stopNoticeTimer();const status=$('status');
-    if(!message){dismissFeedback();return;}
-    const hidden=status.hidden,opacity=hidden?0:Number(getComputedStyle(notice).opacity),transform=hidden?'translateY(8px)':getComputedStyle(notice).transform;
-    ++noticeRevision;noticeAnimation?.cancel();noticeAnimation=null;notice.inert=false;
-    status.textContent=message;status.hidden=false;status.classList.toggle('error',error);
-    notice.dataset.tone=error?'attention':'neutral';notice.dataset.motion='open';$('status-dismiss').hidden=false;
-    noticeAnimation=animate(notice,[{opacity,transform},{opacity:1,transform:'translateY(0)'}],{duration:190});
-    noticeRemaining=error?0:duration;scheduleNotice();
-  }
-  function pauseNotice(){if(noticeTimer){noticeRemaining=Math.max(0,noticeDeadline-performance.now());stopNoticeTimer();}}
-  notice.addEventListener('pointerenter',pauseNotice);notice.addEventListener('focusin',pauseNotice);
-  notice.addEventListener('pointerleave',scheduleNotice);notice.addEventListener('focusout',()=>{if(!notice.matches(':focus-within'))scheduleNotice();});
-  $('status-dismiss').addEventListener('click',()=>{document.querySelector('#sidebar-toggle:not(:disabled)')?.focus({preventScroll:true});dismissFeedback();});
+  dismiss.addEventListener('click', () => feedback(''));
   // Each surface keeps one timeline. Reversing it preserves its current geometry.
   function drive(record, opening, finish) {
     const revision = ++record.revision;
@@ -387,20 +374,6 @@
       ], {duration: 190});
     }
   }
-  let saveFeedback = null;
-  function saved(button) {
-    if (reducedMotion.matches) return;
-    if (saveFeedback) { saveFeedback.animation.cancel(); saveFeedback.node.remove(); }
-    const node = document.createElement('span'); node.className = 'save-confirmation'; node.dataset.uiTransient = 'feedback'; node.setAttribute('aria-hidden', 'true'); node.innerHTML = icon('check') + '<span>已保存</span>'; button.append(node);
-    const animation = animate(node, [
-      {opacity: 0, transform: 'translateY(4px)', offset: 0},
-      {opacity: 1, transform: 'translateY(0)', offset: .15},
-      {opacity: 1, transform: 'translateY(0)', offset: .8},
-      {opacity: 0, transform: 'translateY(-3px)', offset: 1}
-    ], {duration: 1100, easing: 'ease'});
-    saveFeedback = {node, animation};
-    animation.finished.then(() => { node.remove(); if (saveFeedback?.node === node) saveFeedback = null; }, () => {});
-  }
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.removeAttribute('data-closing'); dialog.removeAttribute('data-motion');
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(dialog); });
@@ -410,5 +383,5 @@
   for (const button of document.querySelectorAll('[data-settings-page]')) button.addEventListener('click', () => openSettings(button.dataset.settingsPage));
   for (const choice of document.querySelectorAll('[data-sidebar-choice]')) choice.addEventListener('click', () => { $('sidebar-position').value = choice.dataset.sidebarChoice; $('sidebar-position').dispatchEvent(new Event('change', {bubbles: true})); });
   $('settings-button').addEventListener('click', () => openSettings());
-  window.HRUI = {icon, syncSelect, closeMenu, toggleBackup, closeBackup, closeDialog, openDialog, openSettings, enterCards, saved, disclose, reflow, scopeChanged, feedback};
+  window.HRUI = {icon, syncSelect, closeMenu, toggleBackup, closeBackup, closeDialog, openDialog, openSettings, enterCards, disclose, reflow, scopeChanged, feedback};
 })();

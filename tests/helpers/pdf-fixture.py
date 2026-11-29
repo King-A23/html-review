@@ -15,7 +15,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 
 PASSWORD = "review-secret"
-VARIANTS = ("base", "changed", "inserted", "moved", "duplicated", "deleted-text", "chart-replacement", "scan-change", "encrypted", "corrupt", "oversized", "page-limit")
+VARIANTS = ("base", "changed", "inserted", "moved", "duplicated", "added-text", "deleted-text", "chart-replacement", "scan-change", "encrypted", "corrupt", "oversized", "page-limit")
 font_candidates = [os.environ.get("PDF_FIXTURE_CJK_FONT"), "/System/Library/Fonts/STHeiti Light.ttc", "/usr/share/fonts/truetype/arphic/uming.ttc", "C:/Windows/Fonts/simsun.ttc"]
 font_path = next((path for path in font_candidates if path and Path(path).is_file()), None)
 if not font_path:
@@ -60,6 +60,8 @@ def original(variant):
     c.drawString(44, 591, "Repeated sentence for locator disambiguation.")
     if variant != "deleted-text":
         c.drawString(44, 558, "Delete this sentence in the deleted-text revision.")
+    if variant == "added-text":
+        c.drawString(44, 543, "New paragraph: submit the audit forms.")
     c.drawString(44, 529, "Stable value: " + ("UPDATED 2027" if variant == "changed" else "ORIGINAL 2026"))
     c.line(44, 510, 550, 510)
     c.drawString(44, 485, "Underline and strike-through samples")

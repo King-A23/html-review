@@ -27,6 +27,7 @@ async function drag(page,delta,cancel=false) {
 try {
  {
  const {context,page}=await fresh();try{
+  await page.locator('#sidebar-position').selectOption('left');
   // Use a real element selection and unsaved draft, then drag across the iframe.
   await page.locator('[data-mode=element]').click();await waitPreviewLayout(page);await page.frameLocator('#preview-frame').locator('#page-read h2').click();await page.locator('#comment-scope').filter({hasText:'所选元素'}).waitFor();
   await page.locator('#comment-input').fill('布局调整不应清除我的草稿');const originalTarget=await page.locator('#target-text').textContent();
@@ -51,7 +52,9 @@ try {
  const {context,page}=await fresh();try{
   const long='请把这段说明精简为两句话，同时保留数字、结论与必要的限制条件。'.repeat(9);
   await save(page,long);await save(page,'全篇统一单位。');
-  await page.locator('[data-mode=element]').click();await waitPreviewLayout(page);await page.frameLocator('#preview-frame').locator('#page-feedback h2').click();await page.locator('#target-text').filter({hasText:'每条意见'}).waitFor();await save(page,'这个标题补充具体动作。');
+  // The heading's center can land on its nested accent span after responsive wrapping.
+  // Click the heading's own text so this case continues to review the whole heading.
+  await page.locator('[data-mode=element]').click();await waitPreviewLayout(page);await page.frameLocator('#preview-frame').locator('#page-feedback h2').click({position:{x:10,y:10}});await page.locator('#target-text').filter({hasText:'每条意见'}).waitFor();await save(page,'这个标题补充具体动作。');
   const first=page.locator('.annotation-card').first();assert.equal(await first.getAttribute('data-expanded'),'false');const compactHeight=await first.locator('.annotation-comment').evaluate(node=>node.clientHeight);
   await first.locator('[data-action=details]').click();assert.equal(await first.getAttribute('data-expanded'),'true');assert(await first.locator('.annotation-comment').evaluate(node=>node.clientHeight)>compactHeight*2);
   await first.locator('[data-action=details]').click();await page.locator('#annotation-next').click();assert.equal(await page.locator('#annotation-position').textContent(),'1 / 3');await page.locator('#annotation-next').click();assert.equal(await page.locator('#annotation-position').textContent(),'2 / 3');

@@ -28,14 +28,13 @@ try{
    const expanded=await page.locator('#preview-frame').boundingBox();assert.deepEqual(expanded,original,'flow details overlay never resize the document');await shot(page,'workflow');
    await page.locator('#workflow-details-toggle').click();await page.locator('#workflow-details').waitFor({state:'hidden'});
    await save(page,'统一全文标题的层级和留白。');assert.deepEqual(await page.locator('#preview-frame').boundingBox(),original,'saving does not move/resize the preview');
-   await page.locator('#status').filter({hasText:'批注已添加'}).waitFor();await shot(page,'workspace');
-   await page.locator('#status-dismiss').click();await page.locator('#status').waitFor({state:'hidden'});assert.deepEqual(await page.locator('#preview-frame').boundingBox(),original);
+   assert(await page.locator('#status').isHidden());assert.match(await page.locator('#operation-announcement').textContent(),/批注已添加/);await shot(page,'workspace');
    await page.locator('[data-mode=element]').click();await waitPreviewLayout(page);await page.frameLocator('#preview-frame').locator('#page-feedback h2').click();await page.locator('#comment-scope').filter({hasText:'所选元素'}).waitFor();await save(page,'这个标题需要更具体。');
    await page.locator('.annotation-card').last().locator('[data-action=edit]').click();assert.equal(await page.locator('#editor-title').textContent(),'编辑批注 · 02');assert(await page.locator('.annotation-card.active .annotation-editing').isVisible());assert(await page.locator('#comment-input').evaluate(node=>node===document.activeElement));await shot(page,'editing');
    await page.locator('#cancel-edit').click();assert.equal(await page.locator('#editor-title').textContent(),'添加批注');
    const before=await data(page);await page.locator('.annotation-card').last().locator('[data-action=select]').click();await page.locator('.annotation-card').last().locator('.location-status.exact').waitFor();assert.deepEqual((await data(page)).annotations,before.annotations);
    for(const w of [1280,1050,900,800]){await page.setViewportSize({width:w,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop no overflow '+w);await shot(page,'desktop-'+w);}
-   checks.push('desktop reading area, overlay geometry, save/dismiss stability, explicit editing, selection and responsive workspace');
+   checks.push('desktop reading area, on-demand flow details, quiet save, explicit editing, selection and responsive workspace');
   }finally{await context.close();}
  }
  {
@@ -60,9 +59,15 @@ try{
  }
  {
   const {context,page}=await fresh();try{
-   await open(page);await page.clock.install();await page.locator('#file-input').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{bad JSON')});await page.locator('#status.error').waitFor();const box=await page.locator('#preview-frame').boundingBox();await page.clock.runFor(10000);assert(await page.locator('#status.error').isVisible(),'errors stay until acknowledged');await page.locator('#status-dismiss').click();await page.clock.runFor(250);await settle(page);assert(await page.locator('#status').isHidden());
-   await save(page,'反馈不应打断阅读。');await page.locator('.notice-surface').hover();await page.clock.runFor(6000);assert(await page.locator('#status').isVisible(),'hover gives time to read');await page.mouse.move(5,5);await page.clock.runFor(5000);await settle(page);assert(await page.locator('#status').isHidden(),'ordinary save feedback expires');assert.deepEqual(await page.locator('#preview-frame').boundingBox(),box);
-   checks.push('persistent real import error, dismiss, hover-paused success expiry and stable preview geometry');
+   await open(page);const box=await page.locator('#preview-frame').boundingBox();await page.clock.install();
+   await page.locator('#file-input').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{bad JSON')});await page.locator('#status.error').waitFor();
+   const errorRow=await page.locator('.notice-surface').boundingBox();
+   assert(errorRow.y+errorRow.height <= (await page.locator('#preview-frame').boundingBox()).y,'the error row stays outside the document');
+   await page.clock.runFor(10000);assert(await page.locator('#status.error').isVisible(),'errors stay until acknowledged');
+   await page.locator('#status-dismiss').click();await settle(page);assert(await page.locator('#status').isHidden());assert.deepEqual(await page.locator('#preview-frame').boundingBox(),box);
+   await save(page,'反馈不应打断阅读。');assert(await page.locator('#status').isHidden());assert.equal(await page.locator('.notice-surface').evaluate(node=>node.getAnimations().length),0);
+   assert.deepEqual(await page.locator('#preview-frame').boundingBox(),box);
+   checks.push('persistent inline errors outside the document, immediate dismissal and silent save with stable preview geometry');
   }finally{await context.close();}
  }
  for(const type of ['docx','pdf']){
@@ -82,7 +87,7 @@ try{
   }finally{await context.close();}
  }
  {
-  const {context,page}=await fresh({reducedMotion:'reduce'});try{await open(page);await page.locator('#workflow-details-toggle').click();assert.equal(await page.locator('#workflow-details').evaluate(n=>n.getAnimations().length),0);await page.locator('#workflow-details-toggle').click();await save(page,'验证可访问性。');await page.locator('#status-dismiss').click();assert(await page.locator('#status').isHidden());await page.setViewportSize({width:390,height:844});await page.locator('#mobile-write').click();assert.equal(await page.locator('#review-sidebar').evaluate(n=>n.getAnimations().length),0);await page.locator('#mobile-reading').click();assert(await page.locator('#review-sidebar').isHidden());checks.push('reduced motion for flow, feedback and mobile panel');}finally{await context.close();}
+  const {context,page}=await fresh({reducedMotion:'reduce'});try{await open(page);await page.locator('#workflow-details-toggle').click();assert.equal(await page.locator('#workflow-details').evaluate(n=>n.getAnimations().length),0);await page.locator('#workflow-details-toggle').click();await save(page,'验证可访问性。');assert(await page.locator('#status').isHidden());await page.setViewportSize({width:390,height:844});await page.locator('#mobile-write').click();assert.equal(await page.locator('#review-sidebar').evaluate(n=>n.getAnimations().length),0);await page.locator('#mobile-reading').click();assert(await page.locator('#review-sidebar').isHidden());checks.push('reduced motion for flow and mobile panel plus a quiet save');}finally{await context.close();}
  }
  assert.deepEqual(errors,[]);console.log('PASS '+checks.join('\nPASS '));await writeFile(path.join(output,'verification.json'),JSON.stringify({status:'PASS',browser:await browser.version(),checks,errors},null,2));
 }catch(e){await writeFile(path.join(output,'verification.json'),JSON.stringify({status:'FAIL',error:e.stack,checks,errors},null,2));throw e;}

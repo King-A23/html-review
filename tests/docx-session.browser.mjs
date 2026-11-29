@@ -100,7 +100,7 @@ try {
   assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
   console.log('PASS native DOCX directory: feedback loads with new bytes; browser refresh restores annotations, draft and genuine directory handle');
   await page.evaluate(()=>{window.__cancelPick=true;});await page.locator('#open-button').click();await ready(page);
-  await page.locator('#status').filter({hasText:'已取消选择'}).waitFor();assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
+  await page.locator('#status').filter({hasText:'已取消选择'}).waitFor({state:'attached'});assert(await page.locator('#status').isHidden());assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
   await page.evaluate(async()=>{window.__cancelPick=false;await(await navigator.storage.getDirectory()).removeEntry('review.docx');});
   await page.locator('#reload-preview').click();await ready(page);await page.locator('#status').filter({hasText:'找不到'}).waitFor();
   assert.equal(await page.locator('#annotation-count').textContent(),'1');assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');

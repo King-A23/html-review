@@ -33,9 +33,9 @@
     session.fingerprints.clear();session.contents.clear();session.searchStreams.clear();session.searchCharacters=0;
     if(importing===session) importing=null;
   }
-  async function timed(session,promise,label,budget=TIMEOUT) {
+  async function timed(session,promise,label,budget=TIMEOUT,onTimeout=()=>destroy(session)) {
     alive(session);let timer;
-    try { return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>{destroy(session);reject(new Error('PDF '+label+'超过 30 秒，已中止。批注与原文件仍保留。'));},budget);})]); }
+    try { return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>{onTimeout();reject(new Error('PDF '+label+'超过 30 秒，已中止。批注与原文件仍保留。'));},budget);})]); }
     finally {clearTimeout(timer);}
   }
   function askPassword(session,updatePassword,reason) {
@@ -77,7 +77,7 @@
     const syncAssets={};
     for(const [name,encoded] of Object.entries(assets)) if(name.startsWith('iccs/') || name==='wasm/qcms_bg.wasm') syncAssets['offline:'+name]=core.base64ToBytes(encoded);
     worker.postMessage({hrOfflineSync:syncAssets});
-    const session={data,workerUrl,worker,importStarted,passwordPausedMs:0,destroyed:false,contents:new Map(),searchStreams:new Map(),searchCharacters:0,fingerprints:new Map(),slots:[],selectionSerial:0,searchSerial:0,checkSerial:0,mode:'browse',zoom:'fit',pageNumber:1,renderQueue:Promise.resolve(),searchMatches:[],thumbnailGeneration:0,thumbnailQueue:Promise.resolve()};
+    const session={data,workerUrl,worker,importStarted,passwordPausedMs:0,destroyed:false,contents:new Map(),searchStreams:new Map(),searchCharacters:0,fingerprints:new Map(),slots:[],selectionSerial:0,searchSerial:0,checkSerial:0,reviewSerial:0,reviewCancelSerial:0,mode:'browse',zoom:'fit',pageNumber:1,renderQueue:Promise.resolve(),searchMatches:[],thumbnailGeneration:0,thumbnailQueue:Promise.resolve()};
     importing=session;
     worker.addEventListener('error',event=>{const error=new Error('PDF Worker 无法运行，当前工作区已保留。'+(event.message ? ' '+event.message : ''));session.rejectImport?.(error);destroy(session);});
     try {
@@ -328,7 +328,10 @@
   }
   async function pageMeta(session,number) {return {...clone(session.geometry[number-1]),fingerprint:await fingerprint(session,number)};}
   function makeTarget(session,kind,pages,extra={}) {
-    const first=pages[0];return {kind,selector:'pdf-page-'+(first?.pageNumber||'all'),pdf:{adapterVersion:'1',sourceSha256:session.data.source.sha256,pages},...extra};
+    const first=pages[0];
+    const pdf={adapterVersion:'1',sourceSha256:session.data.source.sha256,pages};
+    if(kind==='text')pdf.pageCount=session.geometry.length;
+    return {kind,selector:'pdf-page-'+(first?.pageNumber||'all'),pdf,...extra};
   }
   function chosen(session,target,serial) {
     if(session.destroyed || current!==session || serial!==session.selectionSerial) return;
@@ -385,12 +388,31 @@
   }
   function fingerprintEqual(a,b) {return a?.textSha256===b?.textSha256 && a?.visualSha256===b?.visualSha256;}
   function geometricallyEqual(a,b) {return JSON.stringify(a.viewBox)===JSON.stringify(b.viewBox) && a.rotation===b.rotation && a.userUnit===b.userUnit;}
-  async function resolveTarget(session,target,checkToken) {
+  function textGeometry(c, viewBox, from, to) {
+    const segments=[],rects=[];
+    for(let index=0;index<c.value.items.length;index++) {
+      const item=c.value.items[index],start=Math.max(0,from-c.starts[index]),end=Math.min(item.str.length,to-c.starts[index]);
+      if(end<=start)continue;
+      segments.push({itemIndex:index,start,end,text:item.str.slice(start,end)});
+      const [a,b,cc,d,x,y]=item.transform,h=Math.hypot(cc,d)||item.height||1,w=item.width||1,angle=Math.atan2(b,a);
+      const dx=Math.cos(angle)*w,dy=Math.sin(angle)*w,hx=-Math.sin(angle)*h,hy=Math.cos(angle)*h;
+      const points=[[x+dx*start/item.str.length,y+dy*start/item.str.length],[x+dx*end/item.str.length,y+dy*end/item.str.length],[x+dx*end/item.str.length+hx,y+dy*end/item.str.length+hy],[x+dx*start/item.str.length+hx,y+dy*start/item.str.length+hy]];
+      const xs=points.map(p=>Math.min(viewBox[2],Math.max(viewBox[0],p[0]))),ys=points.map(p=>Math.min(viewBox[3],Math.max(viewBox[1],p[1])));
+      const rect=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      if(rect[2]>rect[0] && rect[3]>rect[1])rects.push(rect);
+    }
+    return {segments,rects};
+  }
+  function checkOperation(session,token) {
+    alive(session);
+    if(token!==session.checkSerial)throw abortError();
+  }
+  async function resolveTarget(session,target,assertCurrent=()=>alive(session)) {
     core.validatePdfTarget(target);
     if(target.scope==='whole-document') return {status:'exact',reason:target.pdf.sourceSha256===session.data.source.sha256?'整体意见对应整个文件。':'原文件版本已变化，整体意见仍覆盖整个文件。',target:clone(target)};
     const same=target.pdf.sourceSha256===session.data.source.sha256,mapped=[];
     for(const old of target.pdf.pages) {
-      alive(session);if(checkToken!==undefined && checkToken!==session.checkSerial) throw abortError();
+      assertCurrent();
       let candidates=[];
       if(same) {
         const geometry=session.geometry[old.pageNumber-1];
@@ -399,7 +421,7 @@
       } else {
         // Search all pages before choosing. Repeated pages must remain ambiguous.
         for(const geom of session.geometry) {
-          if(checkToken!==undefined && checkToken!==session.checkSerial) throw abortError();
+          assertCurrent();
           emit(session,'check-progress',{message:'核对第 '+geom.pageNumber+' / '+session.slots.length+' 页…'});
           if(geometricallyEqual(old,geom) && fingerprintEqual(old.fingerprint,await fingerprint(session,geom.pageNumber))) candidates.push(geom.pageNumber);
         }
@@ -414,7 +436,7 @@
       if(target.kind!=='text') return {status:'missing',reason:'页面内容已变化或删除，原区域需人工确认。'};
       const matches=[];
       for(const geom of session.geometry) {
-        if(checkToken!==undefined && checkToken!==session.checkSerial) throw abortError();
+        assertCurrent();
         const c=await content(session,geom.pageNumber);let offset=0;
         while((offset=c.stream.indexOf(old.quote,offset))!==-1) {
           const end=offset+old.quote.length;
@@ -426,19 +448,11 @@
       if(matches.length>1)return {status:'ambiguous',reason:'原文及上下文对应多个候选位置。'};
       if(!matches.length)return {status:'missing',reason:'原文已删除、上下文已变化或无法确认。'};
       const match=matches[0], meta=await pageMeta(session,match.number), c=await content(session,match.number);
-      const segments=[],rects=[];
-      for(let index=0;index<c.value.items.length;index++) {
-        const item=c.value.items[index],start=Math.max(0,match.start-c.starts[index]),end=Math.min(item.str.length,match.end-c.starts[index]);if(end<=start)continue;
-        segments.push({itemIndex:index,start,end,text:item.str.slice(start,end)});
-        // Only a visual hint for fallback; semantic match must be reviewed before rebinding.
-        const [a,b,cc,d,x,y]=item.transform,h=Math.hypot(cc,d)||item.height||1,w=item.width||1,angle=Math.atan2(b,a);
-        const dx=Math.cos(angle)*w,dy=Math.sin(angle)*w,hx=-Math.sin(angle)*h,hy=Math.cos(angle)*h;
-        const points=[[x+dx*start/item.str.length,y+dy*start/item.str.length],[x+dx*end/item.str.length,y+dy*end/item.str.length],[x+dx*end/item.str.length+hx,y+dy*end/item.str.length+hy],[x+dx*start/item.str.length+hx,y+dy*start/item.str.length+hy]];
-        const xs=points.map(p=>Math.min(meta.viewBox[2],Math.max(meta.viewBox[0],p[0]))),ys=points.map(p=>Math.min(meta.viewBox[3],Math.max(meta.viewBox[1],p[1])));
-        const rect=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];if(rect[2]>rect[0]&&rect[3]>rect[1]) rects.push(rect);
-      }
+      // Text-item measurements locate the match even when the page is not rendered.
+      const {segments,rects}=textGeometry(c,meta.viewBox,match.start,match.end);
       if(!rects.length)return {status:'missing',reason:'原文匹配但无法确认有效坐标。'};
-      mapped.push({...meta,segments,rects,quote:old.quote,prefix:old.prefix,suffix:old.suffix});
+      mapped.push({...meta,segments,rects,quote:old.quote,
+        prefix:c.stream.slice(Math.max(0,match.start-72),match.start),suffix:c.stream.slice(match.end,match.end+72)});
     }
     if(mapped.some((page,index)=>index && page.pageNumber<=mapped[index-1].pageNumber))return {status:'ambiguous',reason:'跨页选区的页面顺序已变化。'};
     const resolved=clone(target);resolved.pdf.pages=mapped;
@@ -535,26 +549,155 @@
     }
     if(serial===session.searchSerial){session.searchMatches=matches;paintSearch(session);emit(session,'document-search',{query,total,items,navigableTotal:matches.length});emit(session,'pdf-search-position',{current:0,total:matches.length});}
   }
-  async function reviewCandidates(session,target,token) {
+  function addedRange(stream,start,suffix,reported) {
+    const limit=Math.min(stream.length,start+20000);
+    let end=suffix ? stream.indexOf(suffix,start) : stream.length;
+    while(end!==-1 && end<=limit) {
+      const gap=stream.slice(start,end),text=gap.trim();
+      // An immediate old suffix means the anchored text is still contiguous.
+      if(!text)return null;
+      const next=suffix ? stream.indexOf(suffix,end+1) : -1;
+      if(reported ? text.replace(/\s+/gu,' ')===reported : next===-1 || next>limit) {
+        const from=start+gap.length-gap.trimStart().length;
+        return {start:from,end:from+text.length,text};
+      }
+      if(!reported)return null;
+      end=next;
+    }
+    return null;
+  }
+  async function comparePageText(session,old,assertCurrent,{replacementText,addedText,atDocumentEnd}) {
+    const {prefix='',suffix=''}=old;
+    const hasContext=typeof old.prefix==='string' && typeof old.suffix==='string';
+    const reported=typeof replacementText==='string' && replacementText.length<=20000 ? replacementText.replace(/\r\n?/g,'\n').trim() : '';
+    const usableContext=prefix.trim().length+suffix.trim().length>=8;
+    const left=prefix.trimEnd(),right=suffix.trimStart();
+    const reportedAddition=typeof addedText==='string' && addedText.length<=20000 ? addedText.trim().replace(/\s+/gu,' ') : '';
+    const insertionAnchor=prefix+old.quote;
+    // Text can reflow from the next page. Require a suffix or a recorded
+    // document end before treating the text after the quote as an insertion.
+    const append=atDocumentEnd && !right.trim() && suffix.length<72;
+    const checkAddition=hasContext && !reported && (append || right.trim().length>=8) && insertionAnchor.trim().length>=8;
+    if(!reported && !(hasContext && usableContext) && !checkAddition)return null;
+    const checkDeletion=hasContext && left.trim().length>=8 && right.trim().length>=8;
+    const joinSpace=prefix.length-left.length+suffix.length-right.length;
+    const oldText=checkDeletion ? new RegExp(old.quote.trim().split(/\s+/)
+      .map(word=>word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+')) : null;
+    const maxLength=Math.min(20000,Math.max(200,old.quote.length*3,reported.length+16));
+    const oldLineBreaks=old.quote.split('\n').length;
+    let inferred=null,verified=null,byReport=null,deleted=null,addition=null,additionAnchorCount=0;
+    let ambiguous=false,repeatedReport=false,repeatedDeletion=false,sawOldText=false;
+    for(const geom of session.geometry) {
+      assertCurrent();
+      const stream=await searchStream(session,geom.pageNumber);
+      if(checkAddition && additionAnchorCount<=1) {
+        const anchor=prefix ? stream.indexOf(insertionAnchor) : stream.startsWith(insertionAnchor) ? 0 : -1;
+        if(anchor!==-1) {
+          additionAnchorCount+=prefix && stream.indexOf(insertionAnchor,anchor+1)!==-1 ? 2 : 1;
+          if(additionAnchorCount===1 && (!append || geom.pageNumber===session.geometry.length)) {
+            const range=addedRange(stream,anchor+insertionAnchor.length,append ? '' : right,reportedAddition);
+            if(range)addition={...range,number:geom.pageNumber};
+          }
+        }
+      }
+      if(checkDeletion && !sawOldText) {
+        sawOldText=oldText.test(stream);
+        if(!sawOldText && !repeatedDeletion) {
+          let leftAt=stream.indexOf(left);
+          while(leftAt!==-1) {
+            const boundary=leftAt+left.length;
+            // PDF text extraction may collapse the two line breaks or spaces
+            // around a deleted passage into one separator.
+            const gap=stream.slice(boundary,boundary+joinSpace).match(/^\s*/)[0];
+            const start=boundary+gap.length;
+            if(stream.startsWith(right,start)) {
+              if(deleted){repeatedDeletion=true;break;}
+              const text=right.split('\n',1)[0].trimEnd();
+              deleted={number:geom.pageNumber,start,end:start+text.length,text};
+            }
+            leftAt=stream.indexOf(left,leftAt+1);
+          }
+        }
+      }
+      if(reported && reported!==old.quote.trim() && !repeatedReport) {
+        const start=stream.indexOf(reported);
+        if(start!==-1) {
+          repeatedReport=Boolean(byReport || stream.indexOf(reported,start+1)!==-1);
+          byReport={number:geom.pageNumber,start,end:start+reported.length,text:reported};
+        }
+      }
+      if(!hasContext)continue;
+      // Empty context denotes the edge of the original physical page.
+      let offset=prefix ? stream.indexOf(prefix) : 0;
+      while(offset!==-1) {
+        const start=offset+prefix.length;
+        const following=stream.slice(start,start+maxLength+suffix.length);
+        let length=suffix ? following.indexOf(suffix) : stream.length-start;
+        while(length!==-1 && length<=maxLength) {
+          const text=following.slice(0,length);
+          const reportMatches=Boolean(reported && text.trim()===reported);
+          const matchesContext=usableContext && text.trim() && text.split('\n').length<=oldLineBreaks;
+          if(reportMatches || matchesContext) {
+            const hit={number:geom.pageNumber,start,end:start+length,text};
+            if(reportMatches) {
+              if(verified)return null;
+              verified=hit;
+            }
+            if(inferred)ambiguous=true;
+            else inferred=hit;
+          }
+          length=suffix ? following.indexOf(suffix,length+1) : -1;
+        }
+        offset=prefix ? stream.indexOf(prefix,offset+1) : -1;
+      }
+    }
+    assertCurrent();
+    const deletionFound=!sawOldText && deleted;
+    const deletionMatch=!repeatedDeletion && !inferred && deletionFound;
+    const contextMatch=verified || (!ambiguous && !deletionFound && inferred);
+    const additionMatch=additionAnchorCount===1 && addition;
+    const match=additionMatch || contextMatch || deletionMatch || (!repeatedReport && byReport);
+    if(!match?.text.trim())return null;
+    const meta=await pageMeta(session,match.number),c=await content(session,match.number);
+    const {segments,rects}=textGeometry(c,meta.viewBox,match.start,match.end);
+    if(!rects.length)return null;
+    const quote={exact:match.text,prefix:c.stream.slice(Math.max(0,match.start-72),match.start),suffix:c.stream.slice(match.end,match.end+72)};
+    const target=makeTarget(session,'text',[{...meta,segments,rects,quote:quote.exact,prefix:quote.prefix,suffix:quote.suffix}],{quote});
+    core.validatePdfTarget(target);
+    const kind=additionMatch ? 'added' : contextMatch ? (match.text===old.quote ? 'unchanged' : 'replacement') : deletionMatch ? 'deleted' : 'reported';
+    const candidate={target,label:'第 '+match.number+' 页',text:quote.exact.slice(0,1600),prefix:quote.prefix,suffix:quote.suffix};
+    return {kind,candidate,...(kind==='deleted' ? {before:left.slice(-64),after:right.slice(0,64)} : {})};
+  }
+  async function reviewCandidates(session,target,assertCurrent,{compare,replacementText,addedText}) {
     core.validatePdfTarget(target);const candidates=[];
-    const add=(candidate,label,text)=>{candidate=clone(candidate);candidate.pdf.sourceSha256=session.data.source.sha256;core.validatePdfTarget(candidate);candidates.push({target:candidate,label,text:String(text || candidate.quote?.exact || candidate.text || '').slice(0,1600)});};
-    const result=await resolveTarget(session,target,token);
-    if(result.target && ['exact','fallback'].includes(result.status)) {add(result.target,'第 '+(result.target.pdf.pages[0]?.pageNumber || 1)+' 页 · '+result.reason);return {...result,candidates};}
+    const add=(candidate,label,text)=>{
+      candidate=clone(candidate);
+      candidate.pdf.sourceSha256=session.data.source.sha256;
+      if(candidate.kind==='text')candidate.pdf.pageCount=session.geometry.length;
+      core.validatePdfTarget(candidate);
+      candidates.push({target:candidate,label,text:String(text || candidate.quote?.exact || candidate.text || '').slice(0,1600)});
+    };
+    const compareText=compare && target.kind==='text';
+    const old=target.pdf.pages[0];
+    if(compareText && target.pdf.pages.length===1 && target.pdf.sourceSha256!==session.data.source.sha256) {
+      const atDocumentEnd=target.pdf.pageCount===old.pageNumber;
+      const comparison=await comparePageText(session,old,assertCurrent,{replacementText,addedText,atDocumentEnd});
+      if(comparison)return {status:'fallback',candidates:[comparison.candidate],comparison};
+    }
+    const result=await resolveTarget(session,target,assertCurrent);
+    if(result.target && ['exact','fallback'].includes(result.status)) {
+      add(result.target,'第 '+(result.target.pdf.pages[0]?.pageNumber || 1)+' 页 · '+result.reason);
+      const comparison=compareText ? {kind:'unchanged',candidate:candidates[0]} : undefined;
+      return {...result,candidates,comparison};
+    }
     // Cross-page anchors need a unique ordered match; do not manufacture a partial selection.
     if(target.pdf.pages.length!==1)return {...result,candidates};
-    const old=target.pdf.pages[0];
     if(target.kind==='text') {
       for(const geom of session.geometry) {
-        if(token!==session.checkSerial)throw abortError();const c=await content(session,geom.pageNumber);let offset=0;
+        assertCurrent();const c=await content(session,geom.pageNumber);let offset=0;
         while(candidates.length<6 && (offset=c.stream.indexOf(old.quote,offset))!==-1) {
-          const endOffset=offset+old.quote.length,segments=[],rects=[],meta=await pageMeta(session,geom.pageNumber);
-          for(let index=0;index<c.value.items.length;index++) {
-            const item=c.value.items[index],start=Math.max(0,offset-c.starts[index]),end=Math.min(item.str.length,endOffset-c.starts[index]);if(end<=start)continue;
-            segments.push({itemIndex:index,start,end,text:item.str.slice(start,end)});
-            const [a,b,cc,d,x,y]=item.transform,h=Math.hypot(cc,d)||item.height||1,w=item.width||1,angle=Math.atan2(b,a),dx=Math.cos(angle)*w,dy=Math.sin(angle)*w,hx=-Math.sin(angle)*h,hy=Math.cos(angle)*h;
-            const points=[[x+dx*start/item.str.length,y+dy*start/item.str.length],[x+dx*end/item.str.length,y+dy*end/item.str.length],[x+dx*end/item.str.length+hx,y+dy*end/item.str.length+hy],[x+dx*start/item.str.length+hx,y+dy*start/item.str.length+hy]];
-            const xs=points.map(p=>Math.min(meta.viewBox[2],Math.max(meta.viewBox[0],p[0]))),ys=points.map(p=>Math.min(meta.viewBox[3],Math.max(meta.viewBox[1],p[1]))),rect=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];if(rect[2]>rect[0] && rect[3]>rect[1])rects.push(rect);
-          }
+          const endOffset=offset+old.quote.length,meta=await pageMeta(session,geom.pageNumber);
+          const {segments,rects}=textGeometry(c,meta.viewBox,offset,endOffset);
           if(rects.length) {
             const prefix=c.stream.slice(Math.max(0,offset-72),offset),suffix=c.stream.slice(endOffset,endOffset+72),candidate=clone(target);
             candidate.pdf.pages=[{...meta,segments,rects,quote:old.quote,prefix,suffix}];candidate.quote={exact:old.quote,prefix,suffix};
@@ -566,7 +709,7 @@
       }
     } else {
       for(const geom of session.geometry) {
-        if(token!==session.checkSerial)throw abortError();if(!geometricallyEqual(old,geom))continue;
+        assertCurrent();if(!geometricallyEqual(old,geom))continue;
         const meta=await pageMeta(session,geom.pageNumber),identical=fingerprintEqual(old.fingerprint,meta.fingerprint);
         if(!identical && geom.pageNumber!==old.pageNumber)continue;
         const candidate=clone(target);candidate.pdf.pages=[{...meta,rects:clone(old.rects)}];
@@ -576,6 +719,24 @@
       }
     }
     return {...result,candidates};
+  }
+  async function requestReviewCandidates(session,extra) {
+    const review=++session.reviewSerial,cancellation=session.reviewCancelSerial;
+    const request={requestId:extra.requestId,locationToken:extra.locationToken};
+    let expired=false;
+    const assertCurrent=()=>{
+      alive(session);
+      if(expired || review!==session.reviewSerial || cancellation!==session.reviewCancelSerial)throw abortError();
+    };
+    try {
+      const {status,reason,candidates,comparison}=await timed(session,reviewCandidates(session,extra.target,assertCurrent,extra),'候选位置核对',TIMEOUT,()=>{expired=true;});
+      assertCurrent();
+      emit(session,'review-candidates',{...request,status,reason,candidates,comparison});
+    } catch(error) {
+      if(review===session.reviewSerial)emit(session,'review-candidates',{...request,status:'missing',reason:error.message,candidates:[]});
+    } finally {
+      if(review===session.reviewSerial)emit(session,'operation-complete');
+    }
   }
   async function command(name,extra={}) {
     const session=current;if(!session || session.destroyed)return;
@@ -590,18 +751,29 @@
       else if(name==='search-document') {if(typeof extra.query==='string' && extra.query.length && extra.query.length<=200)await search(session,extra.query);}
       else if(name==='cancel-search') {session.searchSerial++;session.searchMatches=[];session.activeSearchId=null;paintSearch(session);emit(session,'pdf-search-position',{current:0,total:0});}
       else if(name==='cancel-operations') cancelOperations();
-      else if(name==='preview-candidate') {core.validatePdfTarget(extra.target);session.focus=clone(extra.target);goToPage(extra.target.pdf.pages[0]?.pageNumber||1);paintFocus(session);}
-      else if(name==='review-candidates') {const token=session.checkSerial,result=await timed(session,reviewCandidates(session,extra.target,token),'候选位置核对');if(token===session.checkSerial)emit(session,'review-candidates',{requestId:extra.requestId,locationToken:extra.locationToken,status:result.status,reason:result.reason,candidates:result.candidates});emit(session,'operation-complete');}
+      else if(name==='preview-candidate') {
+        core.validatePdfTarget(extra.target);
+        const pageNumber=extra.target.pdf.pages[0]?.pageNumber || 1;
+        session.focus=clone(extra.target);
+        goToPage(pageNumber);
+        paintFocus(session);
+        if(extra.target.kind==='text') {
+          const highlight=session.slots[pageNumber-1]?.node.querySelector('.pdf-focus');
+          highlight?.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'});
+        }
+      }
+      else if(name==='review-candidates') await requestReviewCandidates(session,extra);
       else if(name==='locate') {
         const token=session.checkSerial;
-        const result=await timed(session,resolveTarget(session,extra.target,token),'批注定位');
+        const result=await timed(session,resolveTarget(session,extra.target,()=>checkOperation(session,token)),'批注定位');
         if(session.destroyed || session!==current || token!==session.checkSerial)return;
         if(result.target && ['exact','fallback'].includes(result.status)){session.focus=result.target;goToPage(result.target.pdf.pages[0]?.pageNumber||1);paintFocus(session);}
         emit(session,'located',{requestId:extra.requestId,locationToken:extra.locationToken,status:result.status,reason:result.reason});
         emit(session,'operation-complete');
       } else if(name==='check-targets') {
         const token=++session.checkSerial,items=[];
-        for(const item of extra.items || []){if(token!==session.checkSerial)return;const result=await timed(session,resolveTarget(session,item.target,token),'批注检查');items.push({id:item.id,revision:item.revision,status:result.status,reason:result.reason});}
+        const assertCurrent=()=>checkOperation(session,token);
+        for(const item of extra.items || []){if(token!==session.checkSerial)return;const result=await timed(session,resolveTarget(session,item.target,assertCurrent),'批注检查');items.push({id:item.id,revision:item.revision,status:result.status,reason:result.reason});}
         if(token===session.checkSerial)emit(session,'targets-checked',{requestId:extra.requestId,items});
       }
     }catch(error){
@@ -609,7 +781,7 @@
       warning(session,error);emit(session,'operation-complete');
     }
   }
-  function cancelOperations(){if(current){current.searchSerial++;current.checkSerial++;emit(current,'operation-complete');}}
+  function cancelOperations(){if(current){current.searchSerial++;current.checkSerial++;current.reviewCancelSerial++;emit(current,'operation-complete');}}
   function cancel(){if(importing){const pending=importing;destroy(pending);pending.rejectImport?.(abortError());}cancelOperations();}
   function dispose(){destroy(current);current=null;}
   global.HRPdf=Object.freeze({preview,mount,command,setZoom,goToPage,cancel,cancelOperations,dispose});

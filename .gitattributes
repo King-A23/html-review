@@ -7,3 +7,6 @@
 *.gz binary
 *.docx binary
 *.pdf binary
+*.pptx binary
+*.webp binary
+*.icns binary

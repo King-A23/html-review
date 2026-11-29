@@ -108,7 +108,8 @@ try {
     await frame.locator('#demo-button').click();
     assert.equal(await frame.locator('#demo-count').textContent(), '已点击 1 次');
     assert.equal(await frame.locator('body').evaluate(() => {try { return parent.document.body.innerHTML; } catch (_) { return 'isolated'; }}), 'isolated');
-    assert.equal(await page.locator('.source-info').innerText(), '当前文档\ndemo.html\nHTML');
+    assert.equal(await page.locator('.header-document').innerText(), 'demo.html\nHTML');
+    assert(await page.locator('.source-info').isHidden(), 'folder entry controls appear only for folder imports');
     assert.equal(await page.locator('#preview-label').textContent(), 'demo.html');
     assert.equal(await page.locator('#source-meta, #source-version').count(), 0);
   });
@@ -174,6 +175,8 @@ try {
     const preview = () => layout.locator('.preview-section').boundingBox();
     await layout.locator('#file-input').setInputFiles(originalPath);
     const frame = await frameFor(layout);
+    assert((await sidebar()).x > (await preview()).x, 'new workspaces start with comments on the right');
+    await layout.locator('#sidebar-position').selectOption('left');
     assert((await sidebar()).x < (await preview()).x);
     await frame.locator('#demo-button').click();
     await selectText(layout, '#cross-node-text');
@@ -377,7 +380,7 @@ try {
     await selectText(reopened, '#cross-node-text');
     await reopened.locator('#comment-input').fill('改为：具体的建议，让修改位置与要求一目了然。');
     await ensureBackup(reopened); await reopened.locator('#download-button').click();
-    await reopened.waitForFunction(() => document.querySelector('#status').textContent.includes('尚未保存') || document.querySelector('#status').textContent.includes('未保存'));
+    await reopened.locator('#status.error').filter({hasText: '请先保存正在编辑的批注'}).waitFor({state: 'visible'});
     await reopened.locator('#save-button').click();
     await waitCount(reopened, 3);
     assert((await reopened.locator('.annotation-comment').first().textContent()).includes('一目了然'));

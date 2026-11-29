@@ -33,6 +33,12 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
       }
       mapping.start=endpoint(range.startContainer,range.startOffset);
       mapping.end=endpoint(range.endContainer,range.endOffset);
+      if (mapping.start && mapping.start.id === mapping.end?.id) {
+        const paragraph = nodes.find(node => node.getAttribute('data-docx-id') === mapping.start.id);
+        if (paragraph) mapping.paragraphLength = textNodes(paragraph).reduce((length, node) => length + node.length, 0);
+        const block = docxMap[mapping.start.id];
+        if (block?.paraId) mapping.paragraphIdUnique = docxParagraphIds(block).length === 1;
+      }
     }
     return mapping;
   }
@@ -317,7 +323,7 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
     for (const rect of rects.slice(0, 250)) {
       if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > innerHeight) continue;
       const marker = document.createElement('div');
-      marker.style.cssText = 'position:absolute;box-sizing:border-box;border:2px solid #bd563d;background:rgba(189,86,61,.10);border-radius:3px;pointer-events:none;left:' + rect.x + 'px;top:' + rect.y + 'px;width:' + rect.width + 'px;height:' + rect.height + 'px;';
+      marker.style.cssText = 'position:absolute;box-sizing:border-box;border:1px solid #c43824;background:rgba(196,56,36,.12);border-radius:0;pointer-events:none;left:' + rect.x + 'px;top:' + rect.y + 'px;width:' + rect.width + 'px;height:' + rect.height + 'px;';
       overlayRoot.appendChild(marker);
     }
   }
@@ -361,8 +367,7 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
       return range.collapsed ? null : range;
     } catch (_) { return null; }
   }
-  function locateText(target) {
-    const data = stream();
+  function locateText(target, data = stream()) {
     const quote = target.quote || { exact: target.text };
     let range = restoreRange(target);
     const sameVersion=!target.docx || target.docx.sourceSha256===docxHash;
@@ -430,37 +435,254 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
   function resolveTarget(target) {
     return target.kind === 'page' ? ((target.scope === 'whole-document' || !target.selector) ? {status:'exact',reason:'这是针对整个文件的批注。'} : locateElement(target)) : target.kind === 'text' ? locateText(target) : target.kind === 'element' ? locateElement(target) : {status:'missing',reason:'未知的批注定位类型。'};
   }
-  function reviewCandidates(target) {
-    const result = resolveTarget(target);
+  function docxParagraphIds(block) {
+    const paraId = block.paraId.toUpperCase();
+    return Object.keys(docxMap).filter(id => {
+      const candidate = docxMap[id];
+      return candidate?.part === block.part && candidate.paraId?.toUpperCase() === paraId;
+    });
+  }
+  function stableReviewBlock(target, original) {
+    if (target.docx) {
+      const { start, end, blocks, paragraphLength, paragraphIdUnique } = target.docx;
+      if (!start || start.id !== end?.id || paragraphIdUnique === false) return null;
+      const block = blocks?.find(item => item.id === start.id);
+      if (!block?.paraId || !/^[a-f0-9]{8}$/i.test(block.paraId)) return null;
+      const ids = docxParagraphIds(block);
+      const elements = ids.length === 1 ? query('span[data-docx-id="' + cssEscape(ids[0]) + '"]') : [];
+      return elements.length === 1 ? {element: elements[0], whole: start.offset === 0 && end.offset === paragraphLength} : null;
+    }
+    // A positional selector can drift after deletion. A unique HTML ID
+    // identifies the same element even after its text changes.
+    const idSelector = target.id && '#' + cssEscape(target.id);
+    const elements = idSelector && target.selector === idSelector ? query(idSelector) : [];
+    if (elements.length !== 1 || elements[0].localName !== target.tag) return null;
+    const old = clean(original);
+    return {element: elements[0], whole: target.textLength === old.length && target.textFingerprint === fingerprint(old)};
+  }
+  function textBlock(node) {
+    return node.parentElement.closest('p,li,td,th,dt,dd,h1,h2,h3,h4,h5,h6,blockquote,pre,div,section,article,button') || document.body;
+  }
+  function reviewAddition(target, data, stable, addedText) {
+    const {exact, prefix, suffix} = target.quote || {};
+    if (typeof exact !== 'string' || !exact.trim() || typeof prefix !== 'string' || typeof suffix !== 'string') return null;
+    const left = prefix + exact;
+    const right = suffix.trimStart();
+    if (!right && suffix.length >= CONTEXT_LENGTH) return null;
+    const {text} = data;
+    const original = text.indexOf(left);
+    if (original < 0 || text.indexOf(left, original + 1) >= 0) return null;
+    if (prefix.length < CONTEXT_LENGTH && original !== 0 && !stable) return null;
+    const start = original + left.length;
+    if (stable) {
+      const originalRange = rangeAt(start - exact.length, start, data);
+      if (!originalRange || !stable.element.contains(originalRange.commonAncestorContainer)) return null;
+    }
+    const end = right ? text.indexOf(right, start) : text.length;
+    if (end < start || end - start > 20000) return null;
+    const gap = text.slice(start, end);
+    const addition = gap.trim();
+    if (!addition || (addedText && clean(addition) !== clean(addedText))) return null;
+    // When the suffix repeats, the agent's verbatim report can confirm the
+    // size of the passage before its first occurrence.
+    if (!addedText && right && text.indexOf(right, end + 1) >= 0) return null;
+    const first = start + gap.length - gap.trimStart().length;
+    return rangeAt(first, first + addition.length, data);
+  }
+  function reviewTextRange(target, data, replacementText, originalRange, stable) {
+    const quote = target.quote;
+    if (!quote?.exact || typeof quote.prefix !== 'string' || typeof quote.suffix !== 'string') return null;
+    if (stable) {
+      const selection = document.createRange();
+      selection.selectNodeContents(stable.element);
+      if (stable.whole) return selection;
+      const pos = rangePosition(selection, data);
+      const start = replacementText && pos ? pos.text.indexOf(replacementText) : -1;
+      if (start >= 0 && pos.text.indexOf(replacementText, start + 1) < 0) {
+        return rangeAt(pos.start + start, pos.start + start + replacementText.length, data);
+      }
+    }
+    const { text } = data;
+    const { prefix, suffix } = quote;
+    const atStart = !prefix.trim() && prefix.length < CONTEXT_LENGTH;
+    const atEnd = !suffix.trim() && suffix.length < CONTEXT_LENGTH;
+    const meaning = clean(prefix + suffix).replace(/[^\p{L}\p{N}]/gu, '');
+    const matches = [];
+    let emptySlot = false;
+    if (meaning.length >= 6 && (atStart || prefix.trim()) && (atEnd || suffix.trim())) {
+      // Use both saved boundaries. A partial prefix match alone can jump to a
+      // different paragraph when the original sentence was deleted.
+      let offset = 0;
+      for (let count = 0; count < 128; count++) {
+        const left = atStart ? (text.startsWith(prefix) ? 0 : -1) : text.indexOf(prefix, offset);
+        if (left < 0) break;
+        const start = left + prefix.length;
+        const firstEnd = atEnd ? (text.endsWith(suffix) ? text.length - suffix.length : -1) : text.indexOf(suffix, start);
+        for (let end = firstEnd; end >= start && end - start <= 20000; end = text.indexOf(suffix, end + 1)) {
+          const range = rangeAt(start, end, data);
+          const current = text.slice(start, end);
+          if (!current.trim()) {
+            emptySlot = true;
+            break;
+          }
+          if (!range || textBlock(range.startContainer) !== textBlock(range.endContainer)) break;
+          if (stable && !stable.element.contains(range.commonAncestorContainer)) break;
+          matches.push({ range, explicitMatch: current === replacementText });
+          if (atEnd) break;
+          if (matches.length >= 128) return null;
+        }
+        if (atStart) break;
+        offset = left + 1;
+        if (count === 127) return null;
+      }
+      if (emptySlot) return null;
+      const explicit = matches.filter(item => item.explicitMatch);
+      if (explicit.length === 1) return explicit[0].range;
+      if (matches.length === 1) return matches[0].range;
+      if (matches.length > 1) return null;
+    }
+    if (originalRange && (!stable || stable.element.contains(originalRange.commonAncestorContainer))) {
+      const pos = rangePosition(originalRange, data);
+      if (pos && pos.text === quote.exact && contextMatches(pos.start, pos.end, quote, text) &&
+          (!atStart || pos.start === prefix.length) && (!atEnd || pos.end === text.length - suffix.length)) return originalRange;
+    }
+    if (replacementText && atStart && atEnd && text.trim() === replacementText.trim()) {
+      const start = text.indexOf(replacementText);
+      if (start >= 0) return rangeAt(start, start + replacementText.length, data);
+    }
+    return null;
+  }
+  function reviewDeletion(target, data, stable) {
+    const quote = target.quote;
+    if (!quote?.exact || !quote.exact.trim()) return null;
+    const { text, records } = data;
+    // A surviving exact quote may have been moved or duplicated. Whitespace
+    // changes by the editor alone do not establish that it was removed.
+    if (text.includes(quote.exact) || (/\s/.test(quote.exact) && clean(text).includes(clean(quote.exact)))) return null;
+    let left, right;
+    if (stable?.whole) {
+      // The paragraph may have moved and changed while its previous neighbors
+      // joined. Its persistent identifier takes priority over that old gap.
+      if (elementText(stable.element)) return null;
+      const nextRecord = records.find(item => stable.element.compareDocumentPosition(item.node) & Node.DOCUMENT_POSITION_FOLLOWING);
+      left = right = nextRecord?.start ?? text.length;
+    } else {
+      if (typeof quote.prefix !== 'string' || typeof quote.suffix !== 'string') return null;
+      const prefix = quote.prefix.trimEnd(), suffix = quote.suffix.trimStart();
+      const atStart = !prefix && quote.prefix.length < CONTEXT_LENGTH;
+      const atEnd = !suffix && quote.suffix.length < CONTEXT_LENGTH;
+      const evidence = (prefix + suffix).replace(/[^\p{L}\p{N}]/gu, '');
+      if (evidence.length < 6 || (!prefix && !atStart) || (!suffix && !atEnd)) return null;
+      const before = atStart ? 0 : text.indexOf(prefix);
+      const after = atEnd ? text.length : text.indexOf(suffix);
+      if (before < 0 || after < 0) return null;
+      if ((!atStart && text.indexOf(prefix, before + 1) >= 0) ||
+          (!atEnd && text.indexOf(suffix, after + 1) >= 0)) return null;
+      left = before + prefix.length;
+      right = after;
+      if (right < left || text.slice(left, right).trim()) return null;
+    }
+    const next = records.findIndex(item => item.end > right && item.node.data.slice(Math.max(0, right - item.start)).trim());
+    const prev = records.findLastIndex(item => item.start < left && item.node.data.slice(0, left - item.start).trim());
+    if (stable && !stable.whole && ![records[prev], records[next]].some(item => item && stable.element.contains(item.node))) return null;
+    let before = '', after = '', range = null;
+    if (prev >= 0) {
+      const block = textBlock(records[prev].node);
+      const end = Math.min(left, records[prev].end);
+      let first = prev;
+      while (first > 0 && textBlock(records[first - 1].node) === block) first--;
+      const prefix = text.slice(records[first].start, end).trimEnd();
+      before = prefix.slice(-64);
+      if (next < 0) range = rangeAt(records[first].start + prefix.length - before.length, records[first].start + prefix.length, data);
+    }
+    if (next >= 0) {
+      const block = textBlock(records[next].node);
+      const start = Math.max(right, records[next].start);
+      let last = next;
+      while (last + 1 < records.length && textBlock(records[last + 1].node) === block) last++;
+      const suffix = text.slice(start, records[last].end);
+      const firstChar = start + suffix.search(/\S/u);
+      after = suffix.trimStart().slice(0, 64);
+      range = rangeAt(firstChar, firstChar + after.length, data);
+    }
+    return {before, after, range};
+  }
+  function reviewParagraphDeletion(target) {
+    if (target.kind !== 'element' || !/^(p|li|h[1-6]|dt|dd|pre|blockquote)$/.test(target.tag)) return null;
+    const old = clean(target.text);
+    if (!old || old.length !== target.textLength || elementText(document.body).includes(old)) return null;
+    if (target.docx?.blocks?.some(block => block.paraId && docxParagraphIds(block).length)) return null;
+    const idSelector = target.id && '#' + cssEscape(target.id);
+    if (idSelector && target.selector === idSelector && query(idSelector).length) return null;
+    function neighbor(evidence) {
+      if (!evidence?.text?.trim() || !/^[a-zA-Z][\w:-]*$/.test(evidence.tag)) return null;
+      const matches = Array.from(document.getElementsByTagName(evidence.tag)).filter(element =>
+        !own(element) && (element.id || '') === (evidence.id || '') && elementText(element).slice(0, 240) === evidence.text);
+      return matches.length === 1 ? matches[0] : null;
+    }
+    const left = neighbor(target.context?.siblingBefore);
+    const right = neighbor(target.context?.siblingAfter);
+    if (!left || !right || left.nextElementSibling !== right) return null;
+    return {before: elementText(left).slice(-64), after: elementText(right).slice(0, 64), element: right};
+  }
+  function reviewCandidates(target, compare, replacementText, addedText) {
+    const data = target.kind === 'text' ? stream() : null;
+    const result = data ? locateText(target, data) : resolveTarget(target);
     const candidates = [];
     if (target.kind === 'page' && (target.scope === 'whole-document' || !target.selector)) return {status: result.status, reason: result.reason, candidates};
     const seen = new Set();
-    function add(value, label) {
-      if (!value || candidates.length >= 6) return;
+    function describe(value, label) {
+      if (!value) return null;
       let fresh;
       if (target.kind === 'text') {
-        const data = stream();
         const pos = rangePosition(value, data);
-        if (!pos || !pos.text.trim() || pos.text.length > 20000) return;
+        if (!pos || !pos.text.trim() || pos.text.length > 20000) return null;
         // Use canonical text endpoints, including DOCX paragraph boundaries.
         fresh = textTarget(rangeAt(pos.start, pos.end, data), data, pos);
       } else {
-        if (value.nodeType !== 1 || own(value) || !value.isConnected || EXCLUDED.has(value.tagName) || !eligible(value)) return;
+        if (value.nodeType !== 1 || own(value) || !value.isConnected || EXCLUDED.has(value.tagName) || !eligible(value)) return null;
         fresh = target.kind === 'page' ? pageTarget(value) : Object.assign(baseTarget(value), {kind: 'element'});
       }
-      if (!fresh) return;
-      const key = JSON.stringify(fresh.position || fresh.domPath);
+      if (!fresh) return null;
+      return {target: fresh, label, text: String(fresh.quote?.exact || fresh.text || '').slice(0, 1600),
+        ...(fresh.quote ? {prefix: fresh.quote.prefix, suffix: fresh.quote.suffix} : {})};
+    }
+    function add(value, label) {
+      if (candidates.length >= 6) return;
+      const candidate = describe(value, label);
+      if (!candidate) return;
+      const key = JSON.stringify(candidate.target.position || candidate.target.domPath);
       if (seen.has(key)) return;
       seen.add(key);
-      candidates.push({target: fresh, label, text: String(fresh.quote?.exact || fresh.text || '').slice(0, 1600),
-        ...(fresh.quote ? {prefix: fresh.quote.prefix, suffix: fresh.quote.suffix} : {})});
+      candidates.push(candidate);
     }
+    let comparison;
     if (target.kind === 'page') discoverPages();
     if (result.value) add(result.value, '当前可核对的位置');
     if (target.kind === 'text') {
       const exact = target.quote?.exact || target.text;
+      if (compare) {
+        const stable = stableReviewBlock(target, exact);
+        const addition = replacementText.trim() ? null : reviewAddition(target, data, stable, addedText);
+        const newPassage = describe(addition, '当前文档中的新增文字');
+        const deletion = !newPassage && !replacementText.trim() && !addedText ? reviewDeletion(target, data, stable) : null;
+        const range = newPassage || deletion ? null : reviewTextRange(target, data, replacementText, result.value, stable);
+        const candidate = describe(range, '当前文档中的对应文字');
+        if (newPassage) {
+          comparison = {kind: 'added', candidate: newPassage};
+        } else if (deletion) {
+          const neighbor = describe(deletion.range, '删除位置附近');
+          comparison = {kind: 'deleted', before: deletion.before, after: deletion.after, ...(neighbor ? {candidate: neighbor} : {})};
+        } else if (candidate) comparison = {kind: candidate.target.quote.exact === exact ? 'unchanged' : 'replacement', candidate};
+        else if (replacementText.trim() && replacementText !== exact) {
+          const start = data.text.indexOf(replacementText);
+          if (start >= 0 && data.text.indexOf(replacementText, start + 1) < 0) {
+            const reported = describe(rangeAt(start, start + replacementText.length, data), '处理者回报的文字');
+            if (reported) comparison = {kind: 'reported', candidate: reported};
+          }
+        }
+      }
       if (typeof exact === 'string' && exact.length && exact.length <= 20000) {
-        const data = stream();
         let offset = 0, count = 0;
         while (candidates.length < 6) {
           const start = data.text.indexOf(exact, offset);
@@ -471,6 +693,11 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
         }
       }
     } else if (['element', 'page'].includes(target.kind) && target.tag) {
+      const deletion = compare && !replacementText.trim() ? reviewParagraphDeletion(target) : null;
+      if (deletion) {
+        const candidate = describe(deletion.element, '删除位置附近');
+        comparison = {kind: 'deleted', before: deletion.before, after: deletion.after, ...(candidate ? {candidate} : {})};
+      }
       const hits = /^[a-zA-Z][\w:-]*$/.test(target.tag) ? Array.from(document.getElementsByTagName(target.tag)).filter(e => matchesElement(e, target)) : [];
       for (const element of hits) add(element, '相同内容元素，请核对上下文');
       const pathElements = (target.selector ? query(target.selector) : []).concat(fromPath(target.domPath, true) || []);
@@ -478,13 +705,15 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
         if (element.nodeType === 1 && !matchesElement(element, target)) add(element, '原路径对应位置，内容已变化，请核对');
       }
     }
-    return {status: result.status, reason: result.reason, candidates};
+    return {status: result.status, reason: result.reason, candidates, ...(comparison ? {comparison} : {})};
   }
   window.addEventListener('message', function (event) {
     const message = event.data;
     if (event.source !== parent || !message || message.hr !== true || message.channel !== channel) return;
     try {
       if (message.command === 'set-mode' && ['browse', 'text', 'element', 'page'].includes(message.mode)) {
+        if (mode === 'element' && message.mode === mode && lastSelectedElement?.isConnected) return;
+        lastSelectedElement = null;
         mode = message.mode;
         if (mode !== 'text') selectionSerial++;
         discoverPages();
@@ -505,6 +734,8 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
         discoverPages();
         if (Number.isInteger(message.index) && pages[message.index - 1]) capturePage(pages[message.index - 1]);
       } else if (message.command === 'clear-focus') {
+        lastSelectedElement = null;
+        lastHover = null;
         clearFocus();
       } else if (message.command === 'clear-selection') {
         // A save clears only its acknowledged selection. Intentional cancellation
@@ -536,7 +767,9 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
         });
         send('targets-checked', {requestId:message.requestId,items});
       } else if (message.command === 'review-candidates' && typeof message.requestId === 'string') {
-        const result = reviewCandidates(message.target || {});
+        const replacement = typeof message.replacementText === 'string' && message.replacementText.length <= 20000 ? message.replacementText : '';
+        const added = typeof message.addedText === 'string' && message.addedText.length <= 6000 ? message.addedText.trim() : '';
+        const result = reviewCandidates(message.target || {}, message.compare === true, replacement, added);
         send('review-candidates', {requestId: message.requestId, locationToken: message.locationToken, ...result});
       } else if (message.command === 'preview-candidate') {
         const result = resolveTarget(message.target || {});
@@ -645,6 +878,8 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
     } catch (error) { warn(error); }
   }, true);
   document.addEventListener('pointermove', function (event) {
+    // Hover previews candidates until the user clicks. A second click can still retarget.
+    if (mode === 'element' && lastSelectedElement?.isConnected) return;
     if (!['element', 'page'].includes(mode) || !event.target || own(event.target) || event.target === lastHover) return;
     lastHover = event.target;
     focused = mode === 'page' ? pages.find(page => page.contains(event.target)) : event.target;

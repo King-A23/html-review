@@ -75,8 +75,21 @@ try{
   const before=await data(page);
   await selectText(page,replacement);await page.locator('#comment-input').fill('保留未保存草稿');
   const oldDraftTarget=await page.locator('#target-text').textContent();
+  // Hold the first verification reply so the explicit reading action starts
+  // while the new document's annotation location is still unknown.
+  const old=original.annotations[0];
+  await page.evaluate(()=>{window.__dropChecks=true;window.__dropLocated=true;window.__checkedPackets=[];window.__locatedPackets=[];});
   await writeFile(source,await fixture(type,true));await reload(page,source);
+  await page.waitForFunction(()=>window.__checkedPackets?.length===1);
+  await card(page,old.id).locator('[data-action=locate]').click();
+  await page.waitForFunction(id=>window.__locatedPackets?.some(packet=>packet.requestId===id),old.id);
+  const delayedLocate=await page.evaluate(id=>window.__locatedPackets.find(packet=>packet.requestId===id),old.id);
+  assert.equal(delayedLocate.status,'missing');assert.equal(typeof delayedLocate.locationToken,'string');assert(delayedLocate.locationToken.length>10);
+  const originalRequest=await frame(page).locator('body').evaluate((_,id)=>window.__locateCommands.find(packet=>packet.requestId===id),old.id);assert.equal(originalRequest.locationToken,delayedLocate.locationToken);
+  const heldCheck=await page.evaluate(()=>{window.__dropChecks=false;return window.__checkedPackets[0];});
+  await frame(page).locator('body').evaluate((_,packet)=>parent.postMessage(packet,'*'),heldCheck);
   await page.waitForFunction(()=>!document.getElementById('reload-review-summary').textContent.includes('正在检查'));
+  if(await page.locator('#workflow-details-toggle').getAttribute('aria-expanded')==='false')await page.locator('#workflow-details-toggle').click();
   assert(await page.locator('#reload-review').isVisible());
   assert.match(await page.locator('#reload-review-summary').textContent(),/已完成 1 · 待处理 13/);
   const checks=await frame(page).locator('body').evaluate(()=>window.__checks);
@@ -85,7 +98,12 @@ try{
   for(const check of checks){assert.deepEqual(check.after,check.before);assert(check.before.scroll>0);assert(check.before.selection.length>0);}
   assert.equal(await page.locator('#comment-input').inputValue(),'保留未保存草稿');
   assert.equal(await page.locator('#target-text').textContent(),oldDraftTarget);
-  for(const [index,status] of [[0,'missing'],[1,'ambiguous'],[2,'fallback'],[3,'exact']])await card(page,original.annotations[index].id).locator(`.location-status.${status}`).waitFor();
+  for(const [index,status] of [[0,'missing'],[1,'ambiguous'],[2,'fallback'],[3,'exact']]) {
+    const annotationCard=card(page,original.annotations[index].id);
+    if(status==='exact')await annotationCard.locator('[data-action=details]').click();
+    await annotationCard.locator(`.location-status.${status}`).waitFor();
+    if(status==='exact')await annotationCard.locator('[data-action=details]').click();
+  }
   assert.equal(await card(page,complete.id).locator('.location-status').count(),0);
   // Clicking a compact uncertain opinion opens comparison without guessing or losing a draft.
   const uncertain=card(page,original.annotations[1].id);
@@ -99,16 +117,9 @@ try{
   await mkdir(path.join(root,'output/playwright'),{recursive:true});await card(page,original.annotations[0].id).scrollIntoViewIfNeeded();await page.screenshot({path:path.join(root,`output/playwright/reload-review-${type}-before.png`),fullPage:true});
   const refreshed=await data(page);assert.notEqual(refreshed.source.sha256,before.source.sha256);assert.deepEqual(refreshed.annotations,before.annotations);
   await page.locator('#review-attention').click();assert.equal(await page.locator('#annotation-filter').inputValue(),'attention');assert.equal(await page.locator('.annotation-card').count(),3);
-  const old=original.annotations[0];
   await card(page,old.id).locator('[data-action=reselect]').click();
   assert.equal(await page.locator('#comment-input').inputValue(),old.comment);assert(await page.locator('#target-preview').isHidden());assert(await page.locator('#save-button').isDisabled());
   await page.locator('#cancel-edit').click();assert.deepEqual((await data(page)).annotations,before.annotations);
-  await page.evaluate(()=>{window.__dropLocated=true;});
-  await card(page,old.id).locator('[data-action=locate]').click();
-  await page.waitForFunction(()=>window.__locatedPackets?.some(packet=>packet.requestId===document.querySelector('.annotation-card').dataset.annotationId));
-  const delayedLocate=await page.evaluate(id=>window.__locatedPackets.find(packet=>packet.requestId===id),old.id);
-  assert.equal(delayedLocate.status,'missing');assert.equal(typeof delayedLocate.locationToken,'string');assert(delayedLocate.locationToken.length>10);
-  const originalRequest=await frame(page).locator('body').evaluate((_,id)=>window.__locateCommands.find(packet=>packet.requestId===id),old.id);assert.equal(originalRequest.locationToken,delayedLocate.locationToken);
   await card(page,old.id).locator('[data-action=reselect]').click();
   if(type==='docx'){
    const valid=await readFile(source);await writeFile(source,Buffer.from('broken docx'));await reload(page,source);

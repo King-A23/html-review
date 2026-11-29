@@ -1,0 +1,157 @@
+/* Review controls stay compact so the document and opinions have room. */
+.editor-section {padding: 18px 22px; background: var(--paper);}
+.editor-section[data-state=editing] {background: var(--paper);}
+.editor-section[data-state=editing] #editor-title {color: var(--accent);}
+.editor-section[data-state=editing] #editor-title::before {display: none;}
+#editor-title {font-size: 15px; font-weight: 600;}
+.editor-section>.section-heading {margin-bottom: 8px;}
+.mode-tabs {gap: 0; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;}
+.mode-indicator {display: none;}
+.mode-tabs button {min-height: 40px; padding: 9px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 13px; font-weight: 400; color: var(--text-secondary);}
+.mode-tabs button[aria-pressed=true] {border-bottom-color: var(--accent); color: var(--ink); font-weight: 600;}
+.mode-hint {min-height: 0; margin: 10px 0 12px; color: var(--text-secondary); font-size: 12px; line-height: 1.7;}
+.annotation-intents {display: flex; gap: 4px;}
+.annotation-intents button {min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text-secondary); font-size: 12px;}
+.annotation-intents button[aria-pressed=true] {border-color: var(--control-line); background: var(--selection); color: var(--ink); font-weight: 600;}
+.comment-label {margin: 12px 0 7px; font-size: 12px; font-weight: 500;}
+.comment-scope::before {display: none;}
+.comment-scope, .comment-scope[data-state] {padding: 0; border-radius: 0; background: transparent; color: var(--text-secondary); font-size: 11px;}
+#comment-input {min-height: 98px; padding: 10px 12px; border: 1px solid var(--control-line); border-radius: 1px; background: var(--surface); font-size: 14px; line-height: 1.7;}
+#comment-input::placeholder {color: #747470; font-size: 13px;}
+#comment-input:focus {border-color: var(--accent); box-shadow: none;}
+#save-button {min-height: 38px; font-size: 13px; padding: 8px 16px;}
+.editor-actions {gap: 10px;}
+.save-key-hint, #draft-status {color: var(--text-secondary); font-size: 11px;}
+.target-preview {padding: 0 0 0 11px; margin: 12px 0; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: transparent;}
+.target-caption, .target-caption-label {color: var(--text-secondary); font-size: 11px;}
+.target-caption>[data-icon] {display: none;}
+.target-caption #target-kind {padding: 0; background: transparent; color: var(--text-secondary); font-size: 11px;}
+.target-preview p {font-size: 13px; line-height: 1.7; color: var(--ink);}
+.target-preview code {font-size: 10px; color: var(--text-secondary);}
+.target-actions {gap: 12px; flex-wrap: wrap;}
+.target-actions .text-button {font-size: 11px;}
+
+.sidebar>.annotations-section {min-height: 240px; padding: 16px 22px 0;}
+.annotation-list-header {display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'heading heading' 'search filter' 'status status' 'progress tools'; align-items: center; column-gap: 10px; row-gap: 3px; padding: 0 0 7px;}
+.annotation-list-header>.section-heading {grid-area: heading; margin: 0 0 7px;}
+.annotation-list-header h2 {font-size: 15px;}
+.count {min-width: 0; height: auto; margin-left: 5px; border-radius: 0; background: transparent; color: var(--text-secondary); font-size: 14px; font-weight: 400;}
+.annotation-navigation {gap: 2px; font-size: 11px; color: var(--text-secondary);}
+.annotation-navigation .icon-button {width: 28px; height: 28px;}
+.annotation-search {grid-area: search; height: 34px; gap: 6px; padding: 0 0 0 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;}
+.annotation-search:focus-within {border-bottom-color: var(--accent); box-shadow: none;}
+.annotation-search input {font-size: 12px;}
+.annotation-search input::placeholder {color: var(--text-secondary);}
+.annotation-search>.icon, .annotation-search [data-icon] .icon {color: var(--text-secondary);}
+.search-status {grid-area: status; margin: 4px 0; color: var(--text-secondary); font-size: 11px;}
+.review-progress {display: contents;}
+.review-progress>.select-field {grid-area: filter; justify-self: end; max-width: 120px;}
+.review-progress .select-trigger {min-height: 34px; padding: 5px 0 5px 6px; gap: 6px; font-size: 12px; color: var(--ink);}
+#review-progress {grid-area: progress; font-size: 11px; color: var(--text-secondary); white-space: nowrap;}
+.list-utilities {grid-area: tools; margin: 0; gap: 6px; justify-content: flex-end;}
+.history-controls {margin: 0; gap: 0;}
+.history-controls .icon-button {width: 25px; height: 30px; color: var(--text-secondary);}
+.list-utilities #import-results {margin: 0; min-height: 30px; font-size: 11px; color: var(--text-secondary);}
+.annotation-list {padding: 0 0 12px; scrollbar-color: #bdbdb8 transparent; scroll-padding-block: 6px;}
+.annotation-card {position: relative; padding: 14px 0 14px 32px; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none;}
+.annotation-card:hover {border-color: var(--line); background: var(--soft); box-shadow: none;}
+.annotation-card.is-current, .annotation-card.active {border-color: var(--line); background: var(--selection); box-shadow: none;}
+.annotation-card.is-resolved {border-color: var(--line); background: transparent;}
+.annotation-card.is-resolved:is(.is-current, .active) {background: var(--selection);}
+.annotation-top {min-height: 22px; justify-content: flex-start; gap: 7px;}
+.annotation-top>.tag {display: none; color: var(--text-secondary); font-size: 11px;}
+.annotation-card[data-expanded=true] .annotation-top>.tag {display: inline;}
+.annotation-top-meta {margin-left: 0; gap: 6px;}
+.annotation-number {position: absolute; top: 17px; left: 0; color: var(--accent); font-size: 13px; font-weight: 600; line-height: 1.5;}
+.annotation-state {color: var(--ink); font-size: 12px; font-weight: 500;}
+.annotation-state.completed {color: var(--text-secondary);}
+.annotation-editing {padding: 0; border-radius: 0; color: var(--accent); background: transparent; font-size: 11px;}
+.annotation-details-toggle {margin-left: auto; min-height: 26px; font-size: 11px !important; color: var(--text-secondary) !important;}
+button.annotation-comment {margin: 4px 0 7px; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 1.75;}
+.annotation-card.is-resolved .annotation-comment {color: var(--text-secondary);}
+.annotation-quote {color: var(--text-secondary); border-left-color: #bdbdb8; font-size: 11px;}
+.annotation-actions {gap: 10px; margin-top: 7px; flex-wrap: wrap;}
+.annotation-actions .text-button {font-size: 11px; color: var(--text-secondary);}
+.annotation-actions [data-action=locate], .annotation-actions [data-action=review-location] {color: var(--accent);}
+.annotation-actions .icon-button {color: var(--text-secondary);}
+.annotation-feedback {padding: 9px 0; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary);}
+.annotation-feedback p {font-size: 12px;}
+.discussion-thread {display: grid; gap: 9px; margin: 9px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); list-style: none;}
+.discussion-reply {color: var(--text-secondary); font-size: 12px; line-height: 1.6;}
+.discussion-reply strong {color: var(--ink); font-weight: 600;}
+.discussion-reply p {margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere;}
+.annotation-card:not([data-expanded=true]) .discussion-reply:not(:last-child) {display: none;}
+.annotation-card:not([data-expanded=true]) .discussion-reply p {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;}
+.annotation-actions [data-action=follow-up] {color: var(--accent);}
+.annotation-history {color: var(--text-secondary); font-size: 11px;}
+.location-status {font-size: 11px; color: var(--text-secondary);}
+.location-status:is(.missing, .ambiguous, .fallback) {color: var(--accent);}
+.empty-list {align-items: flex-start; padding: 24px 0; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary); font-size: 12px; text-align: left;}
+.empty-list-icon {display: none;}
+.empty-list strong {font-size: 13px; font-weight: 500; color: var(--ink);}
+.empty-list p {max-width: 100%; margin-top: 6px;}
+.empty-list button {margin-top: 12px; border-color: var(--line); background: transparent; color: var(--ink);}
+.sidebar-footer {padding: 10px 22px; color: var(--text-secondary); background: var(--paper); font-size: 11px;}
+.sidebar-footer .text-button {color: var(--text-secondary); font-size: 11px;}
+
+/* The next step occupies one stable line, with details available on demand. */
+.workflow-card {min-height: 44px; padding: 5px 16px; background: var(--paper);}
+.workflow-number {width: auto; height: auto; border: 0; border-radius: 0; background: transparent; color: var(--accent); font-size: 11px;}
+.workflow-copy {gap: 9px;}
+.workflow-copy>strong {color: var(--text-secondary); font-size: 12px; font-weight: 400;}
+.workflow-card[data-attention=true] {background: var(--selection); border-bottom-color: var(--line);}
+.workflow-card[data-attention=true] .workflow-number {border: 0; background: transparent; color: var(--accent);}
+.workflow-card .result-review-actions button {min-height: 32px; font-size: 12px;}
+.workflow-details {padding: 20px; border: 1px solid var(--line); border-radius: 1px; background: var(--paper); box-shadow: 0 4px 16px #2020200a;}
+.workflow-details>.eyebrow, .workflow-details>p, .workflow-details .workflow-check {color: var(--text-secondary);}
+.workflow-steps li, .workflow-steps li:before {color: var(--text-secondary);}
+.workflow-steps li[aria-current=step] {color: var(--ink);}
+.reading-context {border-color: var(--line); border-radius: 1px; background: var(--paper); box-shadow: 0 4px 16px #2020200a;}
+#reading-comment, #reading-position {color: var(--ink);}
+#reading-expand-label {color: var(--text-secondary);}
+
+@media (max-width: 760px) {
+  .workspace.has-document>.sidebar {border-color: var(--line); border-radius: 2px; background: var(--paper); box-shadow: 0 -6px 20px #20202016;}
+  .sheet-heading {border-bottom-color: var(--line); background: var(--paper);}
+  .sheet-heading strong {color: var(--ink); font-size: 14px;}
+  .workspace.has-document .editor-section {padding: 14px 18px 8px;}
+  .workspace.has-document .editor-actions {background: var(--paper); box-shadow: 0 -5px 8px var(--paper);}
+  #comment-input {font-size: 16px;}
+  #save-button {min-height: 44px;}
+  .sidebar>.annotations-section {min-height: 0; padding: 12px 18px 0;}
+  .annotation-list-header {column-gap: 6px;}
+  .annotation-search {height: 40px;}
+  .annotation-search input {height: 36px; font-size: 16px;}
+  .annotation-search input::placeholder {font-size: 12px;}
+  .review-progress .select-trigger {min-height: 40px;}
+  .annotation-card {padding-top: 13px; padding-bottom: 13px;}
+  .annotation-navigation .icon-button {width: 34px; height: 34px;}
+  .annotation-actions .text-button, .annotation-actions .icon-button {min-height: 40px;}
+  .annotation-actions .icon-button {width: 40px;}
+  .annotation-details-toggle {min-height: 36px;}
+  .annotation-number {top: 21px;}
+  .empty-list button {min-height: 42px;}
+  .mobile-dock:not([hidden]) {border-color: var(--line); border-radius: 2px; background: var(--paper); box-shadow: none;}
+  .mobile-dock button {color: var(--text-secondary); border-radius: 0;}
+  .mobile-dock button.is-active {color: var(--accent); background: var(--selection);}
+  .workflow-card {min-height: 68px; padding: 6px 10px;}
+  .workflow-card .result-review-actions {margin-left: 20px;}
+  .workflow-card .result-review-actions button {font-size: 11px;}
+  .workflow-details {padding: 17px;}
+  .workspace.has-document .sidebar-footer {background: var(--paper); font-size: 11px;}
+}
+
+.workflow-card .result-review-actions:has(#workflow-confirm-results:not([hidden])) {flex-wrap: wrap;}
+
+.mode-tabs.is-pptx {grid-template-columns:repeat(5,minmax(0,1fr));}
+#pptx-preview {flex:1; min-height:0; min-width:0; overflow:auto;}
+#pptx-preview[hidden] {display:none;}
+
+.pptx-compare-image {display:block; max-width:100%; max-height:180px; margin-block:8px;}
+
+#promotion-comment {width:100%; min-height:6em; resize:vertical; color:var(--ink); font:inherit;}
+#promotion-original {max-height:5em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;}
+#promotion-status:empty {display:none;}
+#promotion-candidates label {display:flex; align-items:baseline; gap:.5em; padding:.45em 0; overflow-wrap:anywhere;}
+#promotion-dialog .dialog-body {overflow:auto; min-height:0;}
+.discussion-reply > [data-action="promote-reply"] {justify-self:start; margin-top:.25rem;}

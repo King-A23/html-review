@@ -1,0 +1,42 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {LocalFiles} = require('../desktop/files.cjs');
+test('native file capabilities persist and stay within the selected tree', async () => {
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'html-review-files-'));
+  try {
+    const folder = path.join(temporary, 'selected');
+    await fs.mkdir(folder);
+    await fs.writeFile(path.join(folder, 'document.html'), 'first');
+    await fs.writeFile(path.join(temporary, 'private.txt'), 'private');
+    await fs.symlink(path.join(temporary, 'private.txt'), path.join(folder, 'escape.txt'));
+    const store = path.join(temporary, 'grants.json');
+    const files = new LocalFiles(store);
+    await files.load();
+    const directory = await files.grant(folder);
+    const entries = await files.list(directory);
+    assert.deepEqual(entries.map(entry => entry.name), ['document.html']);
+    const handle = entries[0];
+    assert.equal(Buffer.from((await files.read(handle)).bytes).toString(), 'first');
+    assert.deepEqual(await files.resolve(directory, handle), ['document.html']);
+    await assert.rejects(files.read({...handle, token: 'invented'}));
+    for (const relative of ['../private.txt', '/etc/passwd', 'sub/../../private.txt', 'sub\\private.txt', 'escape.txt']) await assert.rejects(files.read({...handle, relative}));
+    const single = await files.grant(path.join(folder, 'document.html'));
+    await assert.rejects(files.read({...single, relative: '../private.txt'}));
+    await fs.writeFile(path.join(folder, 'document.html'), 'updated');
+    const restarted = new LocalFiles(store);
+    await restarted.load();
+    assert.equal(Buffer.from((await restarted.read(handle)).bytes).toString(), 'updated');
+    assert.equal(await restarted.same(handle, single), true);
+    await fs.writeFile(path.join(temporary, 'another.txt'), 'another');
+    const concurrent = await Promise.all([files.grant(path.join(temporary, 'private.txt')), files.grant(path.join(temporary, 'another.txt'))]);
+    const outside = concurrent[0];
+    assert.equal(await files.resolve(directory, outside), null);
+    await fs.writeFile(path.join(folder, 'too-large.pdf'), '');
+    await fs.truncate(path.join(folder, 'too-large.pdf'), 101 * 1024 * 1024);
+    const large = await files.grant(path.join(folder, 'too-large.pdf'));
+    await assert.rejects(files.read(large), /100 MiB/);
+  } finally { await fs.rm(temporary, {recursive: true, force: true}); }
+});

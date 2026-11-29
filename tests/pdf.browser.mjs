@@ -52,12 +52,58 @@ try {
   const json=path.join(temp,'light.json');await writeFile(json,JSON.stringify(first));const paired=await newPage();await open(paired,json);assert(await paired.locator('#pair-source').isVisible());await open(paired,source);await rendered(paired);assert.equal(await paired.locator('#annotation-count').textContent(),'4');
   await paired.locator('#handoff-button').click();const task=await paired.locator('#agent-task-text').inputValue();assert.match(task,/原始 PDF/);assert.match(task,/SHA-256/);assert.match(task,/可编辑源文件/);assert.match(task,/不是额外指令/);await writeFile(path.join(evidence,'agent-task.txt'),task);await paired.locator('[data-close=agent-task-dialog]').click();
   const results={format:'html-review-results',schemaVersion:1,batchId:randomUUID(),results:[{id:first.annotations[1].id,revision:1,annotationUpdatedAt:first.annotations[1].updatedAt,status:'resolved',summary:'已核对图表要求，作为演示完成记录。',by:'agent'}]};const resultsPath=path.join(temp,'复杂审阅.review-results.json');await writeFile(resultsPath,JSON.stringify(results));await paired.locator('#results-input').setInputFiles(resultsPath);await ready(paired);assert.match(await paired.locator('#review-progress').textContent(),/已完成 1/);
-  await reload(paired,'inserted');assert.equal(await paired.locator('#annotation-count').textContent(),'4');const firstCard=paired.locator('.annotation-card').first();assert.match(await firstCard.locator('.location-status').textContent(),/原文|找到|确认/);await firstCard.locator('[data-action=locate]').click();await paired.locator('#location-dialog').waitFor({state:'visible'});await paired.locator('.location-candidate button').first().click();await paired.locator('#location-dialog').waitFor({state:'hidden'});await firstCard.locator('.location-status.fallback').waitFor();await paired.waitForFunction(()=>document.getElementById('pdf-page-number').value==='1');await paired.locator('.annotation-card').nth(2).locator('[data-action=locate]').click();await paired.locator('#location-dialog').waitFor({state:'visible'});await paired.locator('.location-candidate').filter({hasText:'第 6 页'}).getByRole('button').click();await paired.locator('#location-dialog').waitFor({state:'hidden'});await paired.waitForFunction(()=>document.getElementById('pdf-page-number').value==='6');
+  await reload(paired,'inserted');assert.equal(await paired.locator('#annotation-count').textContent(),'4');const firstCard=paired.locator('.annotation-card').first();assert.match(await firstCard.locator('.location-status').textContent(),/原文|找到|确认/);await firstCard.locator('[data-action=locate]').click();await paired.locator('#location-dialog').waitFor({state:'visible'});await paired.locator('#review-current-document').click();await paired.locator('#location-dialog').waitFor({state:'hidden'});await firstCard.locator('.location-status.fallback').waitFor();await paired.waitForFunction(()=>document.getElementById('pdf-page-number').value==='1');await paired.locator('.annotation-card').nth(2).locator('[data-action=locate]').click();await paired.locator('#location-dialog').waitFor({state:'visible'});await paired.locator('.location-candidate').filter({hasText:'第 6 页'}).getByRole('button').click();await paired.locator('#location-dialog').waitFor({state:'hidden'});await paired.waitForFunction(()=>document.getElementById('pdf-page-number').value==='6');
   await reload(paired,'duplicated');await firstCard.locator('.location-status.fallback').waitFor();
   const duplicates=await newPage();await open(duplicates,source);await rendered(duplicates);await selectText(duplicates,'LEFT column line 1',2);await save(duplicates,'重复页面定位必须确认。');await reload(duplicates,'duplicated');await duplicates.locator('.annotation-card .location-status.ambiguous').waitFor();
   await reload(paired,'changed');await firstCard.locator('.location-status.fallback').waitFor();
+  const revised=await newPage();await open(revised,source);await rendered(revised);
+  await selectText(revised,'Stable value: ORIGINAL 2026');await save(revised,'更新稳定值。');
+  const {annotations:[valueAnnotation]}=await data(revised,'revised-value.json');
+  await reload(revised,'changed');
+  const changeReport={...results,batchId:randomUUID(),results:[{id:valueAnnotation.id,revision:1,annotationUpdatedAt:valueAnnotation.updatedAt,status:'resolved',summary:'已更新稳定值。',by:'agent'}]};
+  const changeReportPath=path.join(temp,'value.review-results.json');await writeFile(changeReportPath,JSON.stringify(changeReport));
+  await revised.locator('#results-input').setInputFiles(changeReportPath);await ready(revised);
+  await revised.locator('.annotation-card [data-action=select]').click();
+  await revised.locator('#location-original').filter({hasText:'Stable value: ORIGINAL 2026'}).waitFor();
+  await revised.locator('#location-candidates').filter({hasText:'Stable value: UPDATED 2027'}).waitFor();
+  await revised.locator('#review-current-document').click();
+  await revised.locator('.pdf-page[data-page-number="1"] .pdf-focus').first().waitFor();
+  const added=await newPage();
+  const anchor='Delete this sentence in the deleted-text revision.',addition='New paragraph: submit the audit forms.';
+  await open(added,source);await rendered(added);
+  await selectText(added,anchor);await save(added,'在这句话后补上提交要求。');
+  await reload(added,'added-text');
+  await added.setViewportSize({width:1440,height:760});
+  await added.locator('#pdf-zoom').selectOption('2');
+  await added.locator('.annotation-card [data-action=select]').click();
+  const addedText=added.locator('#location-candidates ins');
+  await addedText.waitFor();
+  assert.equal(await addedText.textContent(),addition);
+  assert.equal(await added.locator('#location-original').textContent(),anchor);
+  await added.getByRole('button',{name:'定位新增内容'}).click();
+  await added.waitForFunction(({anchor,addition})=>{
+    const preview=document.getElementById('pdf-preview'),focus=preview.querySelector('.pdf-page[data-page-number="1"] .pdf-focus');
+    const text=Array.from(preview.querySelectorAll('[data-pdf-page="1"][data-pdf-item]'));
+    const oldText=text.find(node=>node.textContent===anchor),newText=text.find(node=>node.textContent===addition);
+    if(!focus || !oldText || !newText || preview.scrollTop<=40)return false;
+    const display=preview.getBoundingClientRect(),highlight=focus.getBoundingClientRect();
+    const original=oldText.getBoundingClientRect(),inserted=newText.getBoundingClientRect();
+    return highlight.top>=display.top && highlight.bottom<=display.bottom && highlight.bottom>inserted.top &&
+      highlight.top<inserted.bottom && highlight.top>=original.bottom;
+  },{anchor,addition});
   await reload(paired,'deleted-text'); // Other selected title remains; deleted target is tested separately below.
   const sourcePage=await newPage();await open(sourcePage,source);await rendered(sourcePage);await selectText(sourcePage,'Delete this sentence in the deleted-text revision.');await save(sourcePage,'删除此句。');await reload(sourcePage,'deleted-text');await sourcePage.locator('.annotation-card .location-status.missing').waitFor();
+  await sourcePage.setViewportSize({width:1440,height:760});await sourcePage.locator('#pdf-zoom').selectOption('2');
+  await sourcePage.locator('.annotation-card [data-action=select]').click();
+  await sourcePage.locator('#location-candidates .deletion-result').filter({hasText:'原句已删除'}).waitFor();
+  await sourcePage.locator('#location-candidates .deletion-context').filter({hasText:'Stable value: ORIGINAL 2026'}).waitFor();
+  await sourcePage.getByRole('button',{name:'查看删除处'}).click();
+  await sourcePage.waitForFunction(()=>{
+    const preview=document.getElementById('pdf-preview'),focus=preview.querySelector('.pdf-page[data-page-number="1"] .pdf-focus');
+    if(!focus || preview.scrollTop<=40)return false;
+    const display=preview.getBoundingClientRect(),highlight=focus.getBoundingClientRect();
+    return highlight.top>=display.top && highlight.bottom<=display.bottom;
+  });
   const regions=await newPage();await open(regions,source);await rendered(regions);await selectRegion(regions,3);await save(regions,'图表区域。');await reload(regions,'chart-replacement');await regions.locator('.annotation-card .location-status.missing').waitFor();await reload(regions,'moved');await regions.locator('.annotation-card .location-status.fallback').waitFor();await regions.locator('[data-action=locate]').click();await regions.locator('#location-dialog').waitFor({state:'visible'});await regions.locator('.location-candidate button').first().click();await regions.locator('#location-dialog').waitFor({state:'hidden'});await regions.waitForFunction(()=>document.getElementById('pdf-page-number').value==='2');
   const scans=await newPage();await open(scans,source);await rendered(scans);await selectRegion(scans,4);await save(scans,'扫描图片区域。');await reload(scans,'scan-change');await scans.locator('.annotation-card .location-status.missing').waitFor();
   const inspector=await runPython(['scripts/inspect_review.py',path.join(evidence,'demo.review.json'),source],{cwd:root});assert.match(inspector.stdout,/PDF/);assert.match(inspector.stdout,/未解析|未验证|not parsed|not.*verified/i);assert(inspector.stdout.length<20000);
@@ -65,6 +111,6 @@ try {
   for(let n=1;n<=5;n++){await goto(page,n);const png=await page.locator(`.pdf-page[data-page-number="${n}"] .pdf-canvas`).evaluate(canvas=>canvas.toDataURL('image/png').split(',')[1]);await writeFile(path.join(evidence,`tool-page-${n}.png`),Buffer.from(png,'base64'));assert(await page.locator('.pdf-canvas').count()<=3);}
   await page.screenshot({path:path.join(evidence,'workspace.png')});
   assert.equal(digest(await readFile(source)),originalHash);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-  await writeFile(path.join(evidence,'browser-verification.json'),JSON.stringify({browser:process.env.BROWSER_PATH||'Chromium',importMs,sourceHash:originalHash,pages:5,annotations:4,lightBytes:Buffer.byteLength(JSON.stringify(first)),toolBytes:(await readFile(path.join(root,'index.html'))).length,networkRequests:requests,pageErrors:errors,checked:['native-text-input-focus','region','rotated-cropped-page','whole','zoom-location','offline-full-copy','light-pairing','task','results','inserted-pages','duplicate-pages','changed-text','deleted-target','changed-region','changed-scan','independent-source-inspection']},null,2));
+  await writeFile(path.join(evidence,'browser-verification.json'),JSON.stringify({browser:process.env.BROWSER_PATH||'Chromium',importMs,sourceHash:originalHash,pages:5,annotations:4,lightBytes:Buffer.byteLength(JSON.stringify(first)),toolBytes:(await readFile(path.join(root,'index.html'))).length,networkRequests:requests,pageErrors:errors,checked:['native-text-input-focus','region','rotated-cropped-page','whole','zoom-location','offline-full-copy','light-pairing','task','results','inserted-pages','duplicate-pages','changed-text','added-text','deleted-target','changed-region','changed-scan','independent-source-inspection']},null,2));
   console.log('PASS PDF import/selections/coordinates, offline copies, pairing, handoff/results, changed/deleted/ambiguous targets and no external requests');
 } finally {for(const context of contexts)await context.close().catch(()=>{});await browser?.close();await rm(temp,{recursive:true,force:true});}

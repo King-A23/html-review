@@ -8,11 +8,20 @@
   const frame = $('preview-frame');
   const workspace = document.querySelector('.workspace');
   const sidebarPreferenceKey = 'html-review.sidebar-position';
-  const recoveryKey = 'workspace:' + location.href.split('#')[0];
-  const resumeKey = 'html-review.resume:' + recoveryKey;
+  const workspaceUrl = new URL(location.href.split('#')[0]);
+  const continueMainWorkspace = location.hash === '#hr-continue-workspace';
+  const workspaceIdPattern = /^[a-f0-9]{32}$/;
+  const baseWorkspaceUrl = new URL(workspaceUrl.href);
+  baseWorkspaceUrl.searchParams.delete('hr-workspace');
+  const workspaceGroup = 'workspace:' + baseWorkspaceUrl.href;
+  const newWorkspaceId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  let workspaceId = workspaceUrl.searchParams.get('hr-workspace');
+  if (!workspaceIdPattern.test(workspaceId || '')) workspaceId = null;
+  let recoveryKey = 'workspace:' + workspaceUrl.href;
+  let resumeKey = 'html-review.resume:' + recoveryKey;
   const guideKey = 'html-review.guide-dismissed';
   const labels = {text: '文字', element: '元素', region: '区域', page: '单页'};
-  const wholeTarget = target => target.scope === 'whole-document' || (!target.pdf && target.kind === 'page' && !target.selector);
+  const wholeTarget = target => target.scope === 'whole-document' || (!target.pdf && !target.pptx && target.kind === 'page' && !target.selector);
   const targetLabel = target => target.kind === 'page' && wholeTarget(target) ? '整体' : labels[target.kind];
   let pageInventory = [];
   let renderedIds = new Set();
@@ -24,19 +33,25 @@
     browse: '自由阅读。直接填写意见，默认针对整份文档；局部意见请先选择批注范围。',
     text: '在正文中选中一段文字，再写下你的建议。',
     element: '点击正文中的图片、段落或区块，再写下你的建议。',
+    region: '在幻灯片上拖出矩形，标出需要修改的区域。',
     page: '点击需要批注的页面，或从下方列表选择。'
   };
   let data = null;
   let pendingLight = null;
   const isDocx = value => value?.source?.type === 'docx';
   const isPdf = value => value?.source?.type === 'pdf';
-  const hasSearch = value => isDocx(value) || isPdf(value);
+  const isPptx = value => value?.source?.type === 'pptx';
+  const activePreview = () => isPptx(data) ? $('pptx-preview') : isPdf(data) ? pdfPreview : frame;
+  const hasSearch = value => isDocx(value) || isPdf(value) || isPptx(value);
   let mode = 'browse';
   let channel = '';
   let previewReady = false;
   let latestSelectionSerial = 0;
   let pendingTarget = null;
   let editingId = null;
+  let draftIntent = 'change';
+  let draftFollowUp = false;
+  let draftDiscussionSource = null;
   let draftBaseline = '';
   let draftTargetChanged = false;
   let dirty = false;
@@ -62,10 +77,11 @@
   let locationInspection = null;
   let resultReviewQueue = null;
   let workflowDetailsOpen = null;
-  let workflowDisclosureAlert = '';
   let lastScopeKey = '';
   let workflow = {handoffStamp:'',documentRead:false,documentChanged:false,resultsRead:false,needsDocument:false};
   const needsLocationReview = annotation => core.annotationStatus(annotation) === 'open' && ['missing','ambiguous','fallback'].includes(locations.get(annotation.id)?.status);
+  const isDiscussion = annotation => Boolean(annotation && core.annotationIntent(annotation) === 'discussion');
+  const canFollowUp = annotation => (annotation.replies?.length || 0) < core.discussionLimit - 1;
   const undoStack = [];
   const redoStack = [];
   let bootPromise = Promise.resolve();
@@ -130,7 +146,7 @@
     const missing = unique.filter(warning => warning.startsWith('未附带本地资源：')).length;
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = missing ? `缺少 ${missing} 项本地资源 · 导入文件夹可补全 · 查看详情` : `预览提示 ${unique.length} 项 · 查看详情`;
+    summary.textContent = missing ? `缺少 ${missing} 项本地资源` : `${unique.length} 项预览提示`;
     details.append(summary);
     if (missing) {
       const help = document.createElement('p');
@@ -151,7 +167,6 @@
     $('cancel-conversion').textContent = pendingPicker ? '取消选择' : '取消读取 / 转换';
     $('cancel-conversion').hidden = !value;
     $('open-button').disabled = value;
-    $('welcome-open').disabled = value;
     $('folder-button').disabled = value;
     $('example-button').disabled = value;
     $('entry-select').disabled = value;
@@ -160,6 +175,7 @@
     $('reload-preview').disabled = value || !data;
     $('data-button').disabled = value || !data;
     updateEditor(false);
+    window.HRDesktop?.state(value || Boolean(data || pendingLight || cachedSession));
   }
   function draftDirty() { return $('comment-input').value !== draftBaseline || (draftTargetChanged && Boolean($('comment-input').value.trim())); }
   function confirmDiscard() {
@@ -175,10 +191,10 @@
     $('save-state').textContent = dirty ? '● 有未下载的修改，请下载保存' : (data ? saved[lastExportFormat] : '批注保存在下载的副本中');
   }
   function view() {
-    return {width: Math.round((isPdf(data) ? pdfPreview : frame).clientWidth), height: Math.round((isPdf(data) ? pdfPreview : frame).clientHeight), devicePixelRatio: window.devicePixelRatio || 1};
+    return {width: Math.round(activePreview().clientWidth), height: Math.round(activePreview().clientHeight), devicePixelRatio: window.devicePixelRatio || 1};
   }
   function pageTarget() {
-    return {kind: 'page', text: data.source.name, scope: 'whole-document', context: {sourcePath: data.source.path}, viewport: view(), ...(isPdf(data) ? {pdf:{adapterVersion:'1',sourceSha256:data.source.sha256,pages:[]}} : {}), ...(isDocx(data) ? {docx:{adapterVersion:'1',sourceSha256:data.source.sha256,blocks:[]}} : {})};
+    return {kind: 'page', text: data.source.name, scope: 'whole-document', context: {sourcePath: data.source.path}, viewport: view(), ...(isPptx(data) ? {pptx:{adapterVersion:'1',sourceSha256:data.source.sha256}} : {}), ...(isPdf(data) ? {pdf:{adapterVersion:'1',sourceSha256:data.source.sha256,pages:[]}} : {}), ...(isDocx(data) ? {docx:{adapterVersion:'1',sourceSha256:data.source.sha256,blocks:[]}} : {})};
   }
   function send(command, extra = {}) {
     if (channel) adapters.command(command, extra, frame, channel);
@@ -186,7 +202,8 @@
   function setMode(next) {
     // Keep older callers and saved workspaces compatible with the merged mode.
     if (next === 'whole') next = 'browse';
-    if (!['browse', 'text', 'element', 'page'].includes(next)) return;
+    if (draftFollowUp && next !== 'browse') return;
+    if (!['browse', 'text', 'element', 'page','region'].includes(next) || (next==='region' && !isPptx(data))) return;
     if (next === 'page' && isDocx(data)) return;
     autosavePaused = false;
     mode = next;
@@ -217,7 +234,7 @@
     return target.quote?.exact || target.text || target.attributes?.alt || `<${target.tag || '元素'}> ${target.selector || ''}`;
   }
   function setTarget(target) {
-    if(isDocx(data) || isPdf(data)) {try {(isPdf(data) ? core.validatePdfTarget : core.validateDocxTarget)(target);} catch(error) {pendingTarget=null;$('target-preview').hidden=true;send('clear-focus');updateEditor();note(error.message,true);return;} }
+    if(hasSearch(data)) {try {(isPptx(data) ? core.validatePptxTarget : isPdf(data) ? core.validatePdfTarget : core.validateDocxTarget)(target);} catch(error) {pendingTarget=null;$('target-preview').hidden=true;send('clear-focus');updateEditor();note(error.message,true);return;} }
     autosavePaused = false;
     pendingTarget = target;
     if (!wholeTarget(target)) setComposerOpen(true);
@@ -231,8 +248,9 @@
     $('target-text').textContent = text.length > 600 ? text.slice(0, 600) + '…' : text;
     $('target-summary-toggle').hidden = wholeTarget(target) || text.length <= 80;
     const docxBlock=target.docx?.blocks[0];
-    $('target-selector').textContent = isDocx(data) ? (target.scope==='whole-document' ? '整个 DOCX 文档' : docxBlock?.table ? `表格 · 第 ${docxBlock.table.row} 行 / 第 ${docxBlock.table.column} 列` : docxBlock?.image ? '文档图片' : docxBlock?.part==='word/footnotes.xml' ? '脚注内容' : docxBlock?.part==='word/endnotes.xml' ? '尾注内容' : '正文内容') : target.selector || `视口 ${target.viewport?.width || view().width} × ${target.viewport?.height || view().height}px`;
-    $('parent-target').hidden = target.kind !== 'element';
+    $('cycle-target').hidden=draftFollowUp || !isPptx(data) || target.kind!=='element';
+    $('target-selector').textContent = isPptx(data) ? [target.pptx.slide && '第 '+target.pptx.slide.index+' 页',target.pptx.object?.name,target.pptx.sub?.label].filter(Boolean).join(' · ') : isDocx(data) ? (target.scope==='whole-document' ? '整个 DOCX 文档' : docxBlock?.table ? `表格 · 第 ${docxBlock.table.row} 行 / 第 ${docxBlock.table.column} 列` : docxBlock?.image ? '文档图片' : docxBlock?.part==='word/footnotes.xml' ? '脚注内容' : docxBlock?.part==='word/endnotes.xml' ? '尾注内容' : '正文内容') : target.selector || `视口 ${target.viewport?.width || view().width} × ${target.viewport?.height || view().height}px`;
+    $('parent-target').hidden = draftFollowUp || target.kind !== 'element';
     if (target.kind === 'page' && ['page','single-page'].includes(target.scope)) { $('page-select').value = String(target.pageIndex); window.HRUI.syncSelect('page-select'); }
     updateEditor();
   }
@@ -240,7 +258,7 @@
     const button = $('composer-toggle');
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', open ? '收起编辑区' : '展开编辑区');
-    button.title = open ? '收起编辑区，专注查看批注' : '展开编辑区，写下你的建议';
+    button.title = button.getAttribute('aria-label');
     document.querySelector('.editor-section').dataset.collapsed = String(!open);
     window.HRUI.disclose($('composer-content'), open);
   }
@@ -248,7 +266,8 @@
     $('handoff-button').hidden = !data?.annotations.length;
     $('handoff-button').disabled = busy || !data?.annotations.length || draftDirty();
     renderResultReview();
-    $('handoff-button').title = draftDirty() ? '先保存或取消编辑框中的意见' : '查看需要交给 agent 的文件与任务';
+    if (draftDirty()) $('handoff-button').title = '请先保存或取消正在编辑的批注';
+    else $('handoff-button').removeAttribute('title');
     $('document-nav-button').hidden = !hasSearch(data);
     $('document-nav-button').disabled = busy || !previewReady;
     $('compatible-reload').disabled = busy || !data || exampleWorkspace;
@@ -257,20 +276,29 @@
 
     $('retry-recovery').disabled = busy;
     $('import-results').disabled = busy || !data;
-    $('clear-target').hidden = !pendingTarget || pendingTarget.scope === 'whole-document';
-    $('clear-target').disabled = busy;
+    $('clear-target').hidden = draftFollowUp || !pendingTarget || pendingTarget.scope === 'whole-document';
+    $('clear-target').disabled = busy || draftFollowUp;
     updateScopeSummary();
     $('mode-hint').hidden = Boolean(data && pendingTarget && !(mode === 'browse' && editingId && !wholeTarget(pendingTarget)));
-    $('mode-hint').textContent = data ? (mode === 'browse' && editingId ? '可以正常阅读和点击页面。正在编辑已有批注，修改意见仍对应下方目标。' : isPdf(data) && mode === 'element' ? '在页面上拖出矩形区域，再填写修改意见。' : isDocx(data) && mode === 'element' ? '点击段落、表格或图片，再写意见。需要更大范围时，可继续扩大选择。' : isPdf(data) && mode === 'page' ? '点击 PDF 页面，或从列表选择实际页码。' : hints[mode]) : '先打开 HTML、DOCX 或 PDF，或体验下方示例。';
+    $('mode-hint').textContent = data ? (draftFollowUp ? '追问会加入原位置的讨论。' : mode === 'browse' && editingId ? '可以正常阅读和点击页面。编辑内容仍对应下方目标。' : isPdf(data) && mode === 'element' ? '在页面上拖出矩形区域，再填写修改意见。' : isPptx(data) && mode === 'element' ? '点击要批注的对象。表格可选单元格，图表可选数据点。' : isPptx(data) && mode === 'page' ? '点击幻灯片，或从列表选择页码。' : isDocx(data) && mode === 'element' ? '点击段落、表格或图片，再写意见。需要更大范围时，可继续扩大选择。' : isPdf(data) && mode === 'page' ? '点击 PDF 页面，或从列表选择实际页码。' : hints[mode]) : '先打开 HTML、DOCX、PPTX 或 PDF，或体验下方示例。';
     $('comment-input').disabled = !data || busy;
+    $('comment-input').maxLength = draftFollowUp ? 4000 : 20000;
+    $('comment-input').placeholder = draftFollowUp ? '写下你想继续问的问题…' : draftIntent === 'discussion' ? '写下想请 agent 回答的问题…' : '写下具体的修改建议…';
+    $('comment-label-text').textContent = draftFollowUp ? '追问' : draftIntent === 'discussion' ? '讨论内容' : '修改意见';
+    for (const button of document.querySelectorAll('[data-intent]')) {
+      button.disabled = !data || busy || Boolean(editingId || draftDiscussionSource);
+      button.setAttribute('aria-pressed', String(button.dataset.intent === draftIntent));
+    }
+    for (const button of document.querySelectorAll('.mode-tabs [data-mode]')) button.disabled = draftFollowUp;
     $('save-button').disabled = !data || busy || !pendingTarget || !$('comment-input').value.trim();
     $('draft-status').textContent = draftDirty() ? '尚未保存' : '';
-    $('save-button').textContent = editingId ? '更新批注' : '保存批注';
+    $('save-button').textContent = draftFollowUp ? '保存追问' : draftIntent === 'discussion' ? (editingId ? '更新讨论' : '保存讨论') : editingId ? '更新批注' : draftDiscussionSource ? '创建修改要求' : '保存批注';
     const editingNumber=editingId ? data.annotations.findIndex(item=>item.id===editingId)+1 : 0;
-    $('editor-title').textContent = editingId ? `编辑批注 · ${String(editingNumber).padStart(2,'0')}` : '添加批注';
+    const editorTitle = draftFollowUp ? '继续讨论' : draftIntent === 'discussion' ? (editingId ? '编辑讨论' : '发起讨论') : '编辑批注';
+    $('editor-title').textContent = editingId ? `${editorTitle} · ${String(editingNumber).padStart(2,'0')}` : draftIntent === 'discussion' ? editorTitle : '添加批注';
     document.querySelector('.editor-section').dataset.state=editingId ? 'editing' : 'new';
     document.querySelector('.editor-section').dataset.hasDraft=String(Boolean($('comment-input').value));
-    $('cancel-edit').textContent=editingId ? '取消编辑' : '清空草稿';
+    $('cancel-edit').textContent=draftFollowUp ? '取消追问' : editingId ? '取消编辑' : '清空草稿';
     $('cancel-edit').hidden = !editingId && (!pendingTarget || pendingTarget.kind === 'page') && !$('comment-input').value;
     renderPageControls();
     updateGuide();
@@ -278,7 +306,7 @@
   }
   function updateScopeSummary() {
     const target = pendingTarget;
-    const label = !data ? '等待打开文档' : !target ? ({text:'请先选择文字',element:isPdf(data) ? '请先框选区域' : '请先选择元素',page:'请先选择页面'}[mode] || '请先选择范围') : wholeTarget(target) ? '整份文档' : target.kind === 'page' ? `第 ${target.pageIndex || '?'} 页` : {text:`所选文字 · ${Array.from(target.quote?.exact || target.text || '').length.toLocaleString('zh-CN')} 字`,region:'所选区域',element:'所选元素'}[target.kind] || '所选范围';
+    const label = !data ? '等待打开文档' : !target ? ({text:'请先选择文字',element:isPdf(data) ? '请先框选区域' : '请先选择元素',region:'请先框选区域',page:'请先选择页面'}[mode] || '请先选择范围') : wholeTarget(target) ? '整份文档' : target.kind === 'page' ? `第 ${target.pageIndex || '?'} 页` : {text:`所选文字 · ${Array.from(target.quote?.exact || target.text || '').length.toLocaleString('zh-CN')} 字`,region:'所选区域',element:'所选元素'}[target.kind] || '所选范围';
     const badge = $('comment-scope');
     if (badge.textContent !== label) badge.textContent = label;
     badge.dataset.state = !data ? 'idle' : target ? 'ready' : 'waiting';
@@ -289,6 +317,9 @@
     pendingTarget = null;
     $('page-select').value = ''; window.HRUI.syncSelect('page-select');
     editingId = null;
+    draftIntent = 'change';
+    draftFollowUp = false;
+    draftDiscussionSource = null;
     draftBaseline = '';
     draftTargetChanged = false;
     $('comment-input').value = '';
@@ -299,7 +330,7 @@
     updateEditor();
   }
   function clearTarget() {
-    if (busy || !pendingTarget || pendingTarget.scope === 'whole-document') return;
+    if (busy || draftFollowUp || !pendingTarget || pendingTarget.scope === 'whole-document') return;
     autosavePaused = false;
     pendingTarget = null;
     $('page-select').value = ''; window.HRUI.syncSelect('page-select');
@@ -320,24 +351,30 @@
   }
   function renderSource() {
     const docx = isDocx(data), pdf = isPdf(data);
-    workspace.classList.add('has-document');
+    if (!workspace.classList.contains('has-document')) {
+      $('header-files').append($('open-button'), $('folder-button'));
+      workspace.classList.add('has-document');
+    }
     layout?.refresh();
     $('format-note').hidden = !docx && !pdf;
     $('format-note').textContent = pdf ? 'PDF 按实际页面预览，可选择文字、区域、单页或整体。扫描页可使用区域批注。' : docx ? 'Word 内容预览：可以批注文字、表格和图片；排版可能与 Word 不同。' : '';
+    $('pptx-preview').hidden=!isPptx(data);
+    document.querySelector('[data-mode=region]').hidden=!isPptx(data);
+    document.querySelector('.mode-tabs').classList.toggle('is-pptx',isPptx(data));
     frame.title = docx ? 'DOCX 文档内容预览' : '原始 HTML 页面';
-    document.querySelector('.preview-section').setAttribute('aria-label', pdf ? 'PDF 文档预览' : docx ? 'Word 文档预览' : 'HTML 页面预览');
+    document.querySelector('.preview-section').setAttribute('aria-label', isPptx(data) ? 'PowerPoint 幻灯片预览' : pdf ? 'PDF 文档预览' : docx ? 'Word 文档预览' : 'HTML 页面预览');
     document.querySelector('[data-mode=page]').hidden = docx;
     document.querySelector('.mode-tabs').classList.toggle('is-docx',docx);
     document.querySelectorAll('[data-docx-hide]').forEach(node=>node.hidden=docx);
-    $('source-name').textContent = data.source.name;
-    $('document-type').textContent = pdf ? 'PDF' : docx ? 'WORD' : 'HTML';
+    $('source-name').title = data.source.name;
+    $('document-type').textContent = isPptx(data) ? 'PPTX' : pdf ? 'PDF' : docx ? 'WORD' : 'HTML';
     $('preview-label').textContent = data.source.name;
-    document.title = `${data.source.name} · HTML 批注`;
+    document.title = data.source.name + (workspaceId ? ' · 工作区 ' + workspaceId.slice(0, 6) : '') + ' · HTML Review';
     $('welcome').hidden = true;
-    frame.hidden = pdf;
+    frame.hidden = pdf || isPptx(data);
     pdfPreview.hidden = !pdf; $('pdf-controls').hidden = !pdf;
     document.querySelector('[data-mode=element]').textContent = pdf ? '区域' : '元素';
-    $('preview-width').closest('.select-field')?.toggleAttribute('hidden',pdf);
+    $('preview-width').closest('.select-field')?.toggleAttribute('hidden',pdf || isPptx(data));
     updateSaveState();
   }
   function textNode(tag, className, content) {
@@ -379,8 +416,12 @@
     $('mobile-annotation-count').textContent=annotations.length;
     if (!annotations.some(item=>item.id===activeAnnotationId)) activeAnnotationId=null;
     for (const id of expandedAnnotations) if (!annotations.some(item=>item.id===id)) expandedAnnotations.delete(id);
-    const pendingCount = annotations.filter(annotation => core.annotationStatus(annotation) === 'open').length;
-    $('review-progress').textContent = `待处理 ${pendingCount} · 已完成 ${annotations.length - pendingCount}`;
+    const changes = annotations.filter(annotation => !isDiscussion(annotation));
+    const pendingCount = changes.filter(annotation => core.annotationStatus(annotation) === 'open').length;
+    const discussionCount = annotations.length - changes.length;
+    $('review-progress').textContent = changes.length || !discussionCount
+      ? `待处理 ${pendingCount} · 已完成 ${changes.length - pendingCount}`
+      : `讨论 ${discussionCount} 条 · 待回复 ${annotations.filter(core.discussionAwaitingReply).length}`;
     renderLocationReview();
     const filter = $('annotation-filter').value;
     const normalizeSearch = value => String(value).normalize('NFKC').toLocaleLowerCase();
@@ -389,11 +430,16 @@
     $('annotation-search-status').hidden = !query;
     if (!annotations.length) { list.append(annotationEmpty('还没有批注\n写下整体意见，或选中正文中的一处开始。','开始写批注',startOpinion)); $('annotation-search-status').textContent=query ? '没有找到匹配的批注' : ''; updateAnnotationNavigation(); return; }
     annotations.forEach((annotation, index) => {
+      const discussion = isDiscussion(annotation);
+      const awaitingReply = discussion && core.discussionAwaitingReply(annotation);
       const resolved = core.annotationStatus(annotation) === 'resolved';
-      if (filter === 'attention' ? !needsLocationReview(annotation) : filter === 'new' ? !['new','updated'].includes(core.taskState(annotation)) : filter !== 'all' && (resolved ? 'resolved' : 'open') !== filter) return;
-      if (query && !normalizeSearch([annotation.comment,targetText(annotation.target),...(annotation.history || []).map(item=>item.summary || '')].join(' ')).includes(query)) return;
-      const state = core.taskState(annotation);
-      const stateLabels = {new: '新增意见', updated: '已更新', pending: '待处理', completed: '已完成'};
+      if (filter === 'discussion' || filter === 'replied') {
+        if (!discussion || (filter === 'replied' && awaitingReply)) return;
+      } else if (filter === 'attention' ? !needsLocationReview(annotation) : filter === 'new' ? !['new','updated'].includes(core.taskState(annotation)) : filter !== 'all' && (discussion || (resolved ? 'resolved' : 'open') !== filter)) return;
+      const searchable = [annotation.comment, targetText(annotation.target), ...(annotation.history || []).map(item => item.summary || ''), ...(annotation.replies || []).map(item => item.text)];
+      if (query && !normalizeSearch(searchable.join(' ')).includes(query)) return;
+      const state = discussion ? (awaitingReply ? 'awaiting-reply' : 'replied') : core.taskState(annotation);
+      const stateLabels = {new: '新增意见', updated: '已更新', pending: '待处理', completed: annotation.history?.at(-1)?.confirmedAt ? '已确认' : '已完成', 'awaiting-reply': '讨论 · 待回复', replied: '讨论 · 已回复'};
       const card = document.createElement('article');
       card.className = 'annotation-card' + (resolved ? ' is-resolved' : '') + (!previousIds.has(annotation.id) ? ' is-new' : '') + (editingId === annotation.id ? ' active' : '');
       card.dataset.annotationId = annotation.id; card.dataset.reviewState = state;
@@ -415,6 +461,7 @@
       comment.setAttribute('aria-label',`查看第 ${index+1} 条批注：${annotation.comment}`);
       body.append(comment, textNode('div', 'annotation-quote', targetText(annotation.target).slice(0, 180)));
       card.append(top,body);
+      if (annotation.discussionSource) body.append(textNode('small','annotation-origin','来自讨论回复'));
       const location = locations.get(annotation.id);
       if (location && !resolved) { const line = textNode('div', 'location-status ' + location.status, location.message); body.append(line); }
       const latest = annotation.history?.[annotation.history.length - 1];
@@ -423,17 +470,42 @@
         feedback.append(textNode('strong', '', resolved ? '完成说明' : '未完成说明'), textNode('p', '', latest.summary));
         body.append(feedback);
       }
+      if (discussion && annotation.replies?.length) {
+        const thread = document.createElement('ol');
+        thread.className = 'discussion-thread';
+        thread.setAttribute('aria-label', '讨论回复');
+        for (const message of annotation.replies) {
+          const reply = textNode('li', 'discussion-reply');
+          const text=textNode('p', '', message.text);
+          reply.append(textNode('strong', '', message.author === 'agent' ? 'Agent 回复' : '你 · 追问'), text);
+          if (message.author === 'agent') reply.append(promotion.button(annotation,message,text,startPromotion));
+          thread.append(reply);
+        }
+        body.append(thread);
+      }
       const actions = document.createElement('div'); actions.className = 'annotation-actions';
-      for (const [action, label] of [['locate', '查看原文'], ['edit', '编辑'], ['status', resolved ? '重新待处理' : '标记完成'], ['delete', '删除']]) {
+      const choices = [['locate', '查看原文'], ['edit', '编辑']];
+      if (discussion) choices.push(['follow-up', '追问']);
+      else choices.push(['status', resolved ? '重新待处理' : '标记完成']);
+      choices.push(['delete', '删除']);
+      for (const [action, label] of choices) {
         const compact = action === 'status' || action === 'delete';
         const button = textNode('button', (compact ? 'icon-button' : 'text-button') + (action === 'delete' ? ' delete-button' : ''), compact ? '' : label);
         button.type = 'button'; button.dataset.action = action; button.dataset.id = annotation.id;
-        button.title = label; button.setAttribute('aria-label', label);
-        if (compact) button.innerHTML = window.HRUI.icon(action === 'delete' ? 'trash' : resolved ? 'undo' : 'check');
-        if (action === 'locate' && resolved) { button.disabled = true; button.title = '已完成批注保留为记录，无需再次定位'; }
+        button.setAttribute('aria-label', label);
+        if (compact) {
+          button.title = label;
+          button.innerHTML = window.HRUI.icon(action === 'delete' ? 'trash' : resolved ? 'undo' : 'check');
+        }
+        if (action === 'locate' && resolved) { button.disabled = true; button.hidden = annotation.kind==='text'; button.title = '已完成批注保留为记录'; }
+        if (action === 'follow-up' && !canFollowUp(annotation)) {
+          button.disabled = true;
+          button.title = '这条讨论的回复已达上限。可在同一位置发起新讨论。';
+        }
         actions.append(button);
       }
-      if(resolved) { const review=textNode('button','text-button','复核处理结果');review.type='button';review.dataset.action='review-result';review.dataset.id=annotation.id;actions.prepend(review); }
+      const compareReturnedText=workflow.documentChanged && annotation.kind==='text' && !needsLocationReview(annotation);
+      if(!discussion && (resolved || compareReturnedText)) { const review=textNode('button','text-button',annotation.kind==='text' ? '对比修改' : '复核处理结果');review.type='button';review.dataset.action='review-result';review.dataset.id=annotation.id;actions.prepend(review); }
       if (needsLocationReview(annotation)) {
         const review = textNode('button','text-button','查看对照'); review.type='button'; review.dataset.action='review-location'; review.dataset.id=annotation.id; actions.prepend(review);
         const button = textNode('button', 'text-button reselect-button', '重新选择位置');
@@ -460,7 +532,7 @@
     });
     const matches = list.childElementCount;
     $('annotation-search-status').textContent=query ? matches ? `找到 ${matches} 条匹配的批注` : '没有找到匹配的批注' : '';
-    if (!matches) list.append(annotationEmpty(query ? '没有找到这条批注\n试试其他关键词，或调整筛选条件。' : filter === 'attention' ? '所有位置都已确认。' : filter === 'new' ? '目前没有新增或更新的意见。' : filter === 'open' ? '全部处理完成\n每一条建议，都让文档更进一步。' : '还没有已完成的处理记录。','查看全部批注',()=>{
+    if (!matches) list.append(annotationEmpty(query ? '没有找到这条批注\n试试其他关键词，或调整筛选条件。' : filter === 'attention' ? '所有位置都已确认。' : filter === 'new' ? '目前没有新增或更新的意见。' : filter === 'open' ? '没有待处理的修改要求。' : filter === 'discussion' ? '还没有讨论。' : filter === 'replied' ? '还没有收到讨论回复。' : '还没有已完成的处理记录。','查看全部批注',()=>{
       $('annotation-search').value=''; $('annotation-filter').value='all';
       window.HRUI.syncSelect('annotation-filter'); renderAnnotations(); $('annotation-search').focus({preventScroll:true});
     },query ? 'search' : 'check'));
@@ -493,9 +565,10 @@
     context.hidden=!show;
     if(show){
       if(context.dataset.annotationId!==annotation.id){setReadingExpanded(false);context.dataset.annotationId=annotation.id;}
-      $('reading-position').textContent=`批注 ${index+1} / ${cards.length} · ${targetLabel(annotation.target)}`;
-      $('reading-comment').textContent=annotation.comment;
-      $('reading-comment').title=annotation.comment;
+      const discussion = isDiscussion(annotation);
+      const reply = discussion && annotation.replies?.findLast(message => message.author === 'agent');
+      $('reading-position').textContent=`${discussion ? '讨论' : '批注'} ${index+1} / ${cards.length} · ${targetLabel(annotation.target)}`;
+      $('reading-comment').textContent=reply ? `Agent 回复 · ${reply.text}\n\n讨论 · ${annotation.comment}` : annotation.comment;
       $('reading-previous').disabled=index<=0;
       $('reading-next').disabled=index>=cards.length-1;
       if(entering)window.HRUI.scopeChanged(context);
@@ -554,7 +627,12 @@
     const attention = counts.fallback + counts.ambiguous + counts.missing;
     const completedNow = data.annotations.filter(annotation => core.annotationStatus(annotation) === 'resolved' && locationReview.completedNow.includes(annotation.id)).length;
     $('reload-review-title').textContent = locationReview.changed ? '已读取新版本' : '已重新读取文档';
-    $('reload-review-summary').textContent = `已完成 ${data.annotations.length-pending.length} · 待处理 ${pending.length}` + (completedNow ? ` · 本次新完成 ${completedNow}` : '') + (locationReview.checking ? ` · 正在检查位置 ${checked}/${pending.length}` : ` · 需确认位置 ${attention}`);
+    const discussions = discussionCounts(data.annotations);
+    const changeTotal = data.annotations.length - discussions.total;
+    const completed = data.annotations.length - pending.length;
+    const statusSummary = [changeTotal || !discussions.total ? `已完成 ${completed} · 待处理 ${changeTotal-completed}` : '',
+      discussions.total ? `讨论待回复 ${discussions.waiting} · 已回复 ${discussions.answered}` : ''].filter(Boolean).join(' · ');
+    $('reload-review-summary').textContent = statusSummary + (completedNow ? ` · 本次新完成 ${completedNow}` : '') + (locationReview.checking ? ` · 正在检查位置 ${checked}/${pending.length}` : ` · 需确认位置 ${attention}`);
     $('reload-review-detail').textContent = locationReview.checking ? '正在核对待处理意见，检查不会改变选区、草稿或完成状态。' :
       [counts.missing ? `无法确认 ${counts.missing} 条（原文可能被修改或删除）` : '',counts.ambiguous ? `多处候选 ${counts.ambiguous} 条` : '',counts.fallback ? `通过原文找到 ${counts.fallback} 条，需核对` : '', checked < pending.length ? `${pending.length-checked} 条尚未检查，可重试或手动定位` : ''].filter(Boolean).join('；') || '待处理意见的位置已匹配。已完成批注保留作记录，不再检查旧目标。';
     $('review-attention').hidden = !attention;
@@ -568,10 +646,64 @@
     note('');
     renderResultReview();queueAutosave();
   }
+  function discussionCounts(annotations) {
+    const threads = annotations.filter(isDiscussion);
+    const waiting = threads.filter(core.discussionAwaitingReply).length;
+    return {total:threads.length, waiting, answered:threads.length-waiting,
+      hasReplies:threads.some(item => item.replies?.some(reply => reply.author === 'agent'))};
+  }
+  function showDiscussionReplies() {
+    if (!data) return;
+    window.HRUI.closeDialog($('return-dialog'));
+    layout.reviewing();
+    $('annotation-search').value = '';
+    $('annotation-filter').value = 'discussion';
+    window.HRUI.syncSelect('annotation-filter');
+    const threads = data.annotations.filter(isDiscussion);
+    const newest = threads.reduce((best, item) => {
+      const reply = item.replies?.findLast(message => message.author === 'agent');
+      return reply && (!best || reply.createdAt >= best.time) ? {id:item.id, time:reply.createdAt} : best;
+    }, null);
+    if (newest) expandedAnnotations.add(newest.id);
+    renderAnnotations();
+    const card = Array.from($('annotation-list').children).find(item => item.dataset.annotationId === newest?.id);
+    card?.scrollIntoView({block:'nearest'});
+    card?.querySelector('[data-action=select]')?.focus({preventScroll:true});
+  }
+  function returnedCompletions() {
+    if (!data || !workflow.documentRead || workflow.needsDocument || !workflow.resultBatchId) return [];
+    return data.annotations.filter(annotation => {
+      const event = annotation.history?.at(-1);
+      return event?.batchId === workflow.resultBatchId && event.status === 'resolved' &&
+        core.annotationStatus(annotation) === 'resolved' && event.revision === core.annotationRevision(annotation);
+    });
+  }
+  function confirmReturnedResults() {
+    if (busy || !previewReady) return;
+    const remaining = new Set(returnedCompletions().filter(item => !item.history.at(-1).confirmedAt));
+    if (!remaining.size) return;
+    const confirmedAt = new Date().toISOString();
+    const items = [];
+    data.annotations.forEach((before, index) => {
+      if (!remaining.has(before)) return;
+      const after = structuredClone(before);
+      after.history.at(-1).confirmedAt = confirmedAt;
+      data.annotations[index] = after;
+      items.push({before, after, index});
+    });
+    undoStack.push({items});
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack.length = 0;
+    markDirty(); renderAnnotations(); updateEditor(); queueAutosave();
+    if ($('return-dialog').open) window.HRUI.closeDialog($('return-dialog'));
+    note(`已确认本批 ${items.length} 条完成记录，可撤销。`);
+  }
   function renderResultReview() {
-    const annotations=data?.annotations || [],hasFeedback=annotations.some(item=>item.history?.length);
-    const done=annotations.filter(item=>core.annotationStatus(item)==='resolved').length;
-    const fresh=annotations.filter(item=>['new','updated'].includes(core.taskState(item))).length;
+    const annotations=data?.annotations || [], changes=annotations.filter(item=>!isDiscussion(item));
+    const discussions=discussionCounts(annotations);
+    const hasFeedback=changes.some(item=>item.history?.length);
+    const done=changes.filter(item=>core.annotationStatus(item)==='resolved').length;
+    const fresh=changes.filter(item=>['new','updated'].includes(core.taskState(item))).length;
     const attention=annotations.filter(needsLocationReview).length;
     const prepared=Boolean(workflow.handoffStamp && workflow.handoffStamp===workflowStamp());
     const newAfterReading=annotations.some(item=>['new','updated'].includes(core.taskState(item)) && item.updatedAt>(workflow.documentReadAt || ''));
@@ -582,43 +714,72 @@
       stage='draft';title='先保存这条意见，再继续下一步。';help=pendingTarget ? '保存后，这条意见才会进入交接材料。' : '先在预览中选择目标，或回到浏览填写整体意见；已填写的意见会保留。';label=pendingTarget && $('comment-input').value.trim() ? '保存这条意见' : '继续填写意见';action=pendingTarget && $('comment-input').value.trim() ? 'save' : 'write';
     } else if(prepared) {
       stage='prepared';title='交接材料已准备好。';help='请把材料交给你使用的 agent。工具不会自动发送或修改文档；拿到返回文件后，从这里继续。';action='handoff';label='再查看交接材料';
-    } else if(annotations.length && workflow.documentRead && !newAfterReading) {
+    } else if(discussions.total && !changes.length && !discussions.waiting) {
+      stage='discussion';title='agent 已回复，可回到原处继续讨论。';help='点开讨论可以查看原文、回复或继续追问。';action='replies';label='查看讨论回复';
+    } else if(changes.length && workflow.documentRead && !newAfterReading) {
       stage='review';title=workflow.documentChanged ? '已读取新版本，逐条看看修改。' : '读取完成，文件内容没有变化。';help=workflow.resultsRead ? '正文与处理记录已读入。完成状态由处理者回报，仍需检查实际效果；复核不改变状态或原定位。' : '尚未导入处理记录，意见仍保留原有状态。可先检查文档，或导入 agent 返回的 JSON。';
-    } else if(annotations.length && fresh) {
+    } else if(annotations.length && (fresh || discussions.waiting)) {
       stage='handoff';title=hasFeedback ? '新意见已保存，可以准备下一轮修改。' : '意见已保存，可以交给 agent。';help='复制任务并附上原文档，或一次下载含原文档、批注和说明的交接包。';action='handoff';label='交给 agent';
     } else if(annotations.length && (hasFeedback || locationReview)) {
       stage='review';title='处理记录已保留，可以继续审阅。';help='当前显示这份工作区中的文档。agent 修改了文件时，请先读取返回的新文档。';
     } else if(annotations.length) {
       stage='handoff';title='意见已保存，可以交给 agent。';help='原文档和批注一起交付，agent 才能确认要修改哪里。';action='handoff';label='交给 agent';
     }
+    if (discussions.total && !changes.length) {
+      if (stage==='handoff') {title='讨论已保存，可以交给 agent 回复。';help='把交接包交给 agent，收到回复后导入处理记录 JSON。';}
+      if (stage==='prepared') help='把材料交给 agent。拿到回复后，导入处理记录 JSON 即可查看。';
+    }
+    const completions = returnedCompletions();
+    const remaining = completions.filter(item => !item.history.at(-1).confirmedAt).length;
+    if (stage === 'review' && completions.length && !remaining) {
+      title = `本批 ${completions.length} 条完成记录已确认。`;
+      help = `当前还有 ${changes.length-done} 条待处理修改。你可以继续批注或逐条查看记录。`;
+    }
+    for (const button of [$('workflow-confirm-results'), $('return-confirm-results')]) {
+      button.hidden = !remaining || (button.id === 'workflow-confirm-results' && stage !== 'review');
+      button.disabled = busy || !previewReady;
+      button.textContent = `一键确认（${remaining} 条）`;
+    }
     if(locationReview?.checking && !workflow.needsDocument)help+=' 正在检查待处理意见的位置…';
     $('result-review').hidden=!data;
     $('result-review').dataset.stage=stage;
-    $('result-review-title').textContent=title;$('result-review-title').title=title;
-    $('workflow-number').textContent=['read-return','review'].includes(stage) ? '03' : ['handoff','prepared'].includes(stage) ? '02' : '01';
-    $('workflow-stage').textContent=stage==='review'||stage==='read-return' ? '03 / 读取与复核' : stage==='handoff'||stage==='prepared' ? '02 / 交给 agent' : '01 / 阅读与批注';
+    $('result-review-title').textContent=title;
+    $('workflow-number').textContent=['read-return','review','discussion'].includes(stage) ? '03' : ['handoff','prepared'].includes(stage) ? '02' : '01';
+    $('workflow-stage').textContent=stage==='discussion' ? '03 / 查看讨论' : stage==='review'||stage==='read-return' ? '03 / 读取与复核' : stage==='handoff'||stage==='prepared' ? '02 / 交给 agent' : '01 / 阅读与批注';
     $('result-review-summary').hidden=!annotations.length;
-    const summary = `完成记录 ${done} · 待处理 ${annotations.length-done} · 新增 / 已更新 ${fresh} · 需确认位置 ${attention}`;
+    const summary = [changes.length || !discussions.total ? `完成记录 ${done} · 待处理 ${changes.length-done} · 新增 / 已更新 ${fresh} · 需确认位置 ${attention}` : '',
+      discussions.total ? `讨论待回复 ${discussions.waiting} · 已回复 ${discussions.answered}` : ''].filter(Boolean).join(' · ');
     if ($('result-review-summary').textContent !== summary) $('result-review-summary').textContent = summary;
     $('result-review-help').textContent=help;
     $('workflow-primary').hidden=stage==='read-return' || stage==='review';
     $('workflow-primary').textContent=label;$('workflow-primary').dataset.action=action;$('workflow-primary').disabled=busy || !previewReady;
     $('result-review-reload').hidden=stage!=='read-return';$('result-review-reload').disabled=busy || !data;
-    $('result-review-start').hidden=stage!=='review';$('result-review-start').disabled=busy || !previewReady || !annotations.length;
+    const pptxCopyToReview=isPptx(data) && stage==='handoff' && changes.some(item=>item.target.pptx?.sourceSha256!==data.source.sha256);
+    $('result-review-start').hidden=!changes.length || (stage!=='review' && !pptxCopyToReview);$('result-review-start').disabled=busy || !previewReady || !annotations.length;
+    $('workflow-discussions').hidden=!discussions.hasReplies || stage==='discussion';
     $('workflow-return').hidden=!annotations.length;$('workflow-return').disabled=busy;
     $('handoff-button').classList.remove('primary');
     updateGuide();renderReturnSteps();
   }
   function renderReturnSteps() {
     if(!data)return;
+    const discussions=discussionCounts(data.annotations);
+    const onlyDiscussions=discussions.total>0 && discussions.total===data.annotations.length;
+    $('return-title').textContent=onlyDiscussions ? '读取 agent 的讨论回复' : discussions.total ? '读取修改和讨论回复' : '查看 agent 的修改';
+    $('return-intro').textContent=onlyDiscussions ? '导入 agent 返回的处理记录 JSON，回复会出现在对应原文的讨论下。' : '修改后的文档和处理记录可以分别读入。';
+    $('return-document-step').hidden=onlyDiscussions;
+    $('return-record-number').textContent=onlyDiscussions ? '01' : '02';
+    $('return-results-description').textContent=onlyDiscussions ? '每条回复会按讨论编号归入原位置。' : discussions.total ? '更新修改状态，并把回复加入对应讨论。' : '记录哪些意见已完成、哪些仍待处理。它不会修改正文。';
+    $('return-discussions').hidden=!discussions.hasReplies;
+    $('return-review').hidden=onlyDiscussions;
     $('return-document-name').textContent=data.source.name;
     $('return-results-name').textContent=core.resultPath(data.source.path).split('/').at(-1);
     $('return-document-state').textContent=workflow.needsDocument ? '请读取本轮返回的文档' : workflow.documentRead ? workflow.documentChanged ? '已读取 · 正文已更新' : '已读取 · 文件内容没有变化' : '尚未从这里读取返回文档';
-    $('return-results-state').textContent=workflow.resultsRead ? '已导入 · 处理记录已更新' : '尚未在本轮导入处理记录';
+    $('return-results-state').textContent=onlyDiscussions && discussions.hasReplies ? '已收到讨论回复' : workflow.resultsRead ? '已导入 · 处理记录已更新' : '尚未在本轮导入处理记录';
     $('handoff-reload').disabled=busy;
     $('handoff-import-results').disabled=busy;
     $('return-review').disabled=busy || !previewReady || !data.annotations.length || workflow.needsDocument || !workflow.documentRead;
-    $('return-help').textContent=workflow.needsDocument ? '处理记录已导入，请继续读取修改后的文档。' : workflow.documentRead && !workflow.resultsRead ? '文档已读取；没有处理记录也能继续审阅，但完成状态不会自动更新。' : workflow.documentRead ? '可以开始复核，也可以返回工作区添加新意见。' : '两份文件可以分开读入。取消或读取失败时，当前文档、批注和草稿会保留。';
+    $('return-help').textContent=onlyDiscussions ? '讨论可以在原位置继续追问。' : workflow.needsDocument ? '处理记录已导入，请继续读取修改后的文档。' : workflow.documentRead && !workflow.resultsRead ? '文档已读取；没有处理记录也能继续审阅，但完成状态不会自动更新。' : workflow.documentRead && workflow.resultsRead && !workflow.resultBatchId ? '如需一键确认，请再次导入本批处理记录 JSON。' : workflow.documentRead && !$('return-confirm-results').hidden ? '一键确认会接受本批已完成的意见，待处理意见仍可逐条复核。' : workflow.documentRead ? '可以开始复核，也可以返回工作区添加新意见。' : '两份文件可以分开读入。取消或读取失败时，当前文档、批注和草稿会保留。';
   }
   function openReturnSteps() {
     if(busy || !data)return;
@@ -626,9 +787,9 @@
   }
   function startResultReview(annotationId) {
     if(busy || !previewReady || !data)return;
-    const annotations=data.annotations.slice().sort((a,b)=>Number(needsLocationReview(b))-Number(needsLocationReview(a)));
+    const annotations=data.annotations.filter(item=>!isDiscussion(item)).sort((a,b)=>Number(needsLocationReview(b))-Number(needsLocationReview(a)));
     resultReviewQueue=annotations.map(item=>item.id);
-    const annotation=data.annotations.find(item=>item.id===annotationId) || annotations[0];
+    const annotation=annotations.find(item=>item.id===annotationId) || annotations[0];
     if(annotation)inspectLocation(annotation,{review:true});
   }
   function moveResultReview(step) {
@@ -658,22 +819,24 @@
     locationTimer = setTimeout(() => {
       locationRequest = null;
       if (locationReview) { locationReview.checking = false; locationReview.queue = []; renderAnnotations(); }
-    },isPdf(data) ? 30000 : 8000);
+    },isPdf(data) || isPptx(data) ? 30000 : 8000);
   }
   async function preparePreview(nextData) {
-    if(isPdf(nextData)) note('正在读取 PDF，可随时取消…');
-    if(isDocx(nextData)) note('正在生成 DOCX 内容预览，可随时取消…');
+    if(isPdf(nextData)) note('正在读取 PDF…',false,{progress:true});
+    if(isPptx(nextData)) note('正在读取幻灯片…',false,{progress:true});
+    if(isDocx(nextData)) note('正在生成 DOCX 预览…',false,{progress:true});
     const nextChannel = id();
     const bridge = `(${window.HRBridge.toString()})(${JSON.stringify(nextChannel)}, ${window.HRShortcut.toString()}, ${JSON.stringify(isDocx(nextData) ? {sourceSha256:nextData.source.sha256} : null)});`;
     const result = await adapters.preview(nextData, bridge);
     return {...result, channel: nextChannel};
   }
   function installPreview(result) {
+    if ($('promotion-dialog').open) promotion.end();
     previewReady = false;latestSelectionSerial=0;
     locationInspection=null;resultReviewQueue=null; window.HRUI.closeDialog($('location-dialog')); $('location-preview-bar').hidden=true;
     $('pdf-thumbnails').hidden=true; $('pdf-thumbnails').replaceChildren(); $('pdf-thumbnail-toggle').setAttribute('aria-expanded','false');
     $('pdf-search-bar').hidden=true; $('pdf-scan-guide').hidden=true;
-    frame.setAttribute('aria-busy',String(!result.pdf));pdfPreview.setAttribute('aria-busy',String(Boolean(result.pdf)));
+    $('pptx-preview').setAttribute('aria-busy',String(Boolean(result.pptx)));frame.setAttribute('aria-busy',String(!result.pdf && !result.pptx));pdfPreview.setAttribute('aria-busy',String(Boolean(result.pdf)));
     documentOutline = []; clearTimeout(searchTimer);
     documentSearch = {query:'', status:'idle', items:[], total:0};
     $('document-search').value = ''; renderDocumentNavigation();
@@ -685,15 +848,15 @@
     showWarnings(result.warnings);
     const sourceHash = data.source.sha256;
     $('pdf-cancel-operation').hidden=true; $('pdf-operation-status').textContent=''; $('pdf-page-number').value='1'; $('pdf-page-count').textContent='/ —'; $('pdf-zoom').value='fit'; window.HRUI.syncSelect('pdf-zoom');
-    adapters.mount(result, pdfPreview, message => { if(channel===localChannel && data?.source.sha256===sourceHash && isPdf(data)) handlePreviewMessage(message); }).catch(error=>{ if(channel===localChannel) note(error.message || 'PDF 预览失败。',true); });
-    frame.srcdoc = result.pdf ? '' : result.html;
+    adapters.mount(result, result.pptx ? $('pptx-preview') : pdfPreview, message => { if(channel===localChannel && data?.source.sha256===sourceHash && (isPdf(data) || isPptx(data))) handlePreviewMessage(message); }).catch(error=>{ if(channel===localChannel) note(error.message || '文档预览失败。',true); });
+    frame.srcdoc = result.pdf || result.pptx ? '' : result.html;
     renderAnnotations();
     setTimeout(() => {
       if (channel === localChannel && !previewReady) {
         if (locationReview) { locationReview.checking = false; renderLocationReview(); }
         note('页面已载入，但批注定位脚本未响应。原页面可能存在脚本错误、跳转或不支持的结构；可重载或改用普通静态 HTML。', true);
       }
-    }, result.pdf ? 30000 : 8000);
+    }, result.pdf || result.pptx ? 30000 : 8000);
   }
   async function renderPreview() {
     const generation = ++renderGeneration;
@@ -710,7 +873,7 @@
     data = nextData;
     activeAnnotationId=null;readingContextOpen=false;expandedAnnotations.clear();
     $('annotation-search').value='';
-    workflowDetailsOpen = null; workflowDisclosureAlert = '';
+    workflowDetailsOpen = null;
     locationReview = null; $('reload-review').hidden = true;
     $('annotation-filter').value = 'all'; window.HRUI.syncSelect('annotation-filter');
     data.annotations = data.annotations.map(core.normalizeAnnotation);
@@ -729,22 +892,22 @@
     ++renderGeneration;
     installPreview(prepared);
     layout.reading();
-    note(`已打开 ${data.source.name}，载入 ${data.annotations.length} 条批注。`,false,{duration:4500});
+    note(`已打开 ${data.source.name}，载入 ${data.annotations.length} 条批注。`);
   }
   async function readFile(file, path = file.name, resources = []) {
     if (file.size > 100 * 1024 * 1024) throw new Error('待导入文件超过 100 MiB。');
-    if (/\.(docx|pdf)$/i.test(file.name) && file.size > core.limits.source) throw new Error('文档超过 20 MiB 限制。');
+    if (/\.(docx|pptx|pdf)$/i.test(file.name) && file.size > core.limits.source) throw new Error('文档超过 20 MiB 限制。');
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (/\.(docx|pdf)$/i.test(file.name)) return core.importSource({bytes,name:file.name,path,lastModified:file.lastModified,type:/\.pdf$/i.test(file.name) ? 'pdf' : 'docx'});
+    if (/\.(docx|pptx|pdf)$/i.test(file.name)) return core.importSource({bytes,name:file.name,path,lastModified:file.lastModified,type:file.name.split('.').pop().toLowerCase()});
     if (/\.json$/i.test(file.name)) {
       const imported = JSON.parse(new TextDecoder().decode(bytes));
-      if(imported.format !== 'html-review-annotations' || ![1,2,3].includes(imported.schemaVersion)) throw new Error('请选择轻量批注 JSON；agent 结果请使用导入处理结果。');
+      if(imported.format !== 'html-review-annotations' || ![1,2,3,4].includes(imported.schemaVersion)) throw new Error('请选择轻量批注 JSON；agent 结果请使用导入处理结果。');
       if(imported.schemaVersion===1) throw new Error('HTML 轻量批注恢复暂不支持，请打开完整批注副本。');
       await core.validateAnnotationExport(imported);
-      pendingLight=imported; $('pair-source').hidden=false; note('已读取轻量批注，请选择配套原始 DOCX 或 PDF；当前工作区已保留。');
+      pendingLight=imported; $('pair-source').hidden=false; note('已读取轻量批注，请选择配套原始 DOCX、PPTX 或 PDF；当前工作区已保留。');
       return null;
     }
-    if (!/\.(html?|xhtml)$/i.test(file.name)) throw new Error('支持 HTML、DOCX、PDF、完整副本和轻量批注 JSON。');
+    if (!/\.(html?|xhtml)$/i.test(file.name)) throw new Error('支持 HTML、DOCX、PPTX、PDF、完整副本和轻量批注 JSON。');
     const decoded = core.decodeBytes(bytes);
     const parsed = new DOMParser().parseFromString(decoded.text, 'text/html');
     const nodes = parsed.querySelectorAll('script#html-review-data[type="application/json"]');
@@ -759,13 +922,15 @@
     }
     return core.importSource({bytes, name: file.name, path, lastModified: file.lastModified}, resources);
   }
-  async function run(task) {
+  async function run(task, report = note) {
     await bootPromise;
     if (busy) return;
     setBusy(true);
-    note('正在处理本地文件…');
-    try { await task(); } catch (error) { note(error.message || String(error), true); }
-    finally { setBusy(false); }
+    try { await task(); } catch (error) { report(error.message || String(error), error.name !== 'AbortError'); }
+    finally {
+      setBusy(false);
+      if (document.querySelector('.notice-surface').dataset.progress === 'true') note('');
+    }
   }
   function folderPath(file) {
     return local.path(file);
@@ -775,7 +940,7 @@
     if (!entry) throw new Error('找不到所选文档。');
     const resources = [];
     for (const file of files) {
-      if (/\.(docx|pdf)$/i.test(entry.name)) break;
+      if (/\.(docx|pptx|pdf)$/i.test(entry.name)) break;
       if (file === entry || folderPath(file) === core.resultPath(path)) continue;
       resources.push({path: folderPath(file), bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type});
     }
@@ -798,7 +963,7 @@
 
   function updateFolder(files, entryPath) {
     folderFiles = files;
-    folderEntries = files.filter(file => /\.(html?|xhtml|docx|pdf)$/i.test(file.name)).sort((a, b) => folderPath(a).localeCompare(folderPath(b)));
+    folderEntries = files.filter(file => /\.(html?|xhtml|docx|pptx|pdf)$/i.test(file.name)).sort((a, b) => folderPath(a).localeCompare(folderPath(b)));
     currentEntryPath = entryPath;
     showFolderEntries(folderEntries.map(folderPath), entryPath);
   }
@@ -821,12 +986,14 @@
       });
     nextData.updatedAt = changed ? new Date().toISOString() : data.updatedAt;
     await core.validateData(nextData);
-    let resultCount = 0, resultError = '';
+    let resultCount = 0, resultError = '', resultBatchId = '';
     if (files) {
       const resultsFile = files.find(file => folderPath(file) === core.resultPath(entryPath));
       if (resultsFile) {
         try {
-          const merged = core.applyAgentResults(nextData, await readResultFile(resultsFile));
+          const patch = await readResultFile(resultsFile);
+          const merged = core.applyAgentResults(nextData, patch);
+          if (patch.results.some(result=>result.status!=='replied')) resultBatchId = patch.batchId;
           nextData = merged.data; resultCount = merged.applied;
         } catch (error) { resultError = error.message; }
       }
@@ -835,10 +1002,22 @@
     if(adapters.sourceType(nextData)!==adapters.sourceType(data)) throw new Error('重载文件格式发生变化，当前工作区已保留。');
     const prepared = await preparePreview(nextData);
     const completedNow = nextData.annotations.filter(annotation => core.annotationStatus(annotation) === 'resolved' && core.annotationStatus(data.annotations.find(item => item.id === annotation.id)) !== 'resolved').map(annotation => annotation.id);
-    if (resultCount) recordResultsChange(data, nextData);
+    if (resultCount) recordResultsChange(data, nextData, false, resultBatchId, Boolean(resultBatchId));
     data = nextData;
     locationReview = {changed, completedNow, queue:[], checking:true, dismissed:false};
-    workflow.handoffStamp='';workflow.documentRead=true;workflow.documentChanged=changed;workflow.documentReadAt=new Date().toISOString();workflow.needsDocument=false;if(resultCount)workflow.resultsRead=true;
+    const replacingReviewedDocument = changed && workflow.documentRead && !workflow.needsDocument;
+    workflow.handoffStamp='';
+    workflow.documentRead=true;
+    workflow.documentChanged=changed;
+    workflow.documentReadAt=new Date().toISOString();
+    workflow.needsDocument=false;
+    if (resultBatchId) {
+      workflow.resultBatchId = resultBatchId;
+      workflow.resultsRead = true;
+    } else if (resultError || replacingReviewedDocument) {
+      workflow.resultBatchId = '';
+      workflow.resultsRead = false;
+    }
     $('reload-review').hidden = false;
     localAccess = access;
     exampleWorkspace = false;
@@ -889,14 +1068,17 @@
     }
   }
   function pickerError(error, reloading, directory = false) {
-    if (['AbortError', 'SecurityError', 'NotSupportedError'].includes(error.name)) {
-      note(error.name === 'AbortError' ? '已取消选择，当前页面、批注和草稿已保留。' : '此环境无法使用系统选择器，当前工作区已保留。');
+    if (error.name === 'AbortError') {
+      note('已取消选择，当前文档和草稿已保留。');
+      return;
+    }
+    if (['SecurityError', 'NotSupportedError'].includes(error.name)) {
       const fallback = document.createElement('button');
       fallback.type = 'button'; fallback.className = 'text-button';
       fallback.textContent = directory ? '改用兼容文件夹选择' : '改用兼容文件选择';
-      fallback.title = '兼容方式不能建立持续读取关联；重载时需重新选择原文件。';
       fallback.addEventListener('click', () => openCompatible(reloading, directory));
-      $('status').append(' ', fallback); return;
+      note('此环境无法使用系统选择器。', true, {action:fallback});
+      return;
     }
     throw error;
   }
@@ -908,15 +1090,14 @@
   function cancelPicker() {
     if (!pendingPicker) return false;
     pendingPicker = null; setBusy(false);
-    note('已取消选择，当前页面、批注和草稿已保留。');
+    note('已取消选择，当前文档和草稿已保留。');
     return true;
   }
   async function selectSource(selected, reloading, directory, importSelection) {
     const token = {}; pendingPicker = token; setBusy(true);
-    note(directory ? '请在系统窗口中选择文件夹。没有弹出窗口？' : '请在系统窗口中选择文档。没有弹出窗口？');
     const fallback = textNode('button', 'text-button', '使用兼容选择'); fallback.type = 'button';
     fallback.addEventListener('click', () => { if (pendingPicker !== token) return; cancelPicker(); openCompatible(reloading, directory); });
-    $('status').append(' ', fallback);
+    note(directory ? '在系统窗口选择文件夹' : '在系统窗口选择文档', false, {progress:true,action:fallback});
     try {
       const selection = await selected;
       if (pendingPicker !== token) return;
@@ -928,18 +1109,18 @@
       try { pickerError(error, reloading, directory); } catch (failure) { note(failure.message, true); }
     }
   }
-  function openHTML(reloading = false) {
+  function openHTML(reloading = false, byPath = false) {
     if (busy) return;
     if (!local.canPickFile()) { reloadSelection = reloading ? 'file' : null; $('file-input').click(); return; }
     if (!reloading && !confirmDiscard()) return;
     // Invoke the picker in the click event, before any asynchronous file work.
-    const selected = local.pickFile();
+    const selected = local.pickFile(byPath);
     return selectSource(selected, reloading, false, async ([handle]) => importSelectedFile(await handle.getFile(), handle, reloading));
   }
   async function importDirectory(files, directory = null, reloading = false) {
     if (files.length > 500 || files.reduce((size, file) => size + file.size, 0) > 50 * 1024 * 1024) throw new Error('文件夹最多 500 个文件、合计最多 50 MiB。请选择只包含页面所需资源的目录。');
-    const entries = files.filter(file => /\.(html?|xhtml|docx|pdf)$/i.test(file.name)).sort((a, b) => folderPath(a).localeCompare(folderPath(b)));
-    if (!entries.length) throw new Error('所选文件夹没有 HTML、DOCX 或 PDF 文件。');
+    const entries = files.filter(file => /\.(html?|xhtml|docx|pptx|pdf)$/i.test(file.name)).sort((a, b) => folderPath(a).localeCompare(folderPath(b)));
+    if (!entries.length) throw new Error('所选文件夹没有 HTML、DOCX、PPTX 或 PDF 文件。');
     let path = '';
     let attach = reloading;
     if (data && directory) {
@@ -997,7 +1178,7 @@
         const files = await local.directoryFiles(access.directoryHandle);
         const nextData = await readFolderEntry(access.entryPath, files);
         if (reviewFiles.has(files.find(file => folderPath(file) === access.entryPath))) throw new Error('关联的原文件已变成批注副本，当前工作区已保留。');
-        const nextAccess = {...access, entries: files.filter(file => /\.(html?|xhtml|docx|pdf)$/i.test(file.name)).map(folderPath).sort()};
+        const nextAccess = {...access, entries: files.filter(file => /\.(html?|xhtml|docx|pptx|pdf)$/i.test(file.name)).map(folderPath).sort()};
         await replaceSource(nextData, nextAccess, files, access.entryPath);
       } else {
         const file = await access.fileHandle.getFile();
@@ -1013,28 +1194,40 @@
     try { return JSON.parse(await file.text()); }
     catch (_) { throw new Error('处理结果不是有效 JSON。'); }
   }
-  function recordResultsChange(before, after, needsDocument=!workflow.documentRead) {
+  function recordResultsChange(before, after, needsDocument=!workflow.documentRead, resultBatchId=workflow.resultBatchId, hasChangeResult=true) {
     const items = [];
     before.annotations.forEach((annotation, index) => {
       const updated = after.annotations[index];
-      if (core.annotationStatus(annotation) !== core.annotationStatus(updated) || (annotation.history?.length || 0) !== (updated.history?.length || 0)) items.push({before: structuredClone(annotation), after: structuredClone(updated), index});
+      if (core.annotationStatus(annotation) !== core.annotationStatus(updated) || (annotation.history?.length || 0) !== (updated.history?.length || 0) || (annotation.replies?.length || 0) !== (updated.replies?.length || 0)) items.push({before: structuredClone(annotation), after: structuredClone(updated), index});
     });
     if (!items.length) return;
-    undoStack.push({items,resultsReadBefore:workflow.resultsRead,needsDocumentBefore:workflow.needsDocument,needsDocumentAfter:needsDocument,documentReadAt:workflow.documentReadAt || ''}); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0;
+    undoStack.push(hasChangeResult ? {items,batchBefore:workflow.resultBatchId,batchAfter:resultBatchId,resultsReadBefore:workflow.resultsRead,needsDocumentBefore:workflow.needsDocument,needsDocumentAfter:needsDocument,documentReadAt:workflow.documentReadAt || ''} : {items}); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0;
   }
   async function importResults(file) {
     const patch=await readResultFile(file);
     const merged = core.applyAgentResults(data, patch);
     await core.validateData(merged.data);
+    const hasChangeResult = patch.results.some(result => result.status !== 'replied');
+    const batchId = hasChangeResult ? patch.batchId : workflow.resultBatchId;
+    const needsDocument = hasChangeResult ? !workflow.documentRead || merged.data.annotations.some(item=>
+      item.history?.at(-1)?.batchId===patch.batchId && item.updatedAt>(workflow.documentReadAt || '')) : workflow.needsDocument;
     if (merged.applied) {
-      const needsDocument=!workflow.documentRead || merged.data.annotations.some(item=>item.history?.at(-1)?.batchId===patch.batchId && item.updatedAt>(workflow.documentReadAt || ''));
-      recordResultsChange(data, merged.data, needsDocument); data = merged.data;
-      workflow.handoffStamp='';workflow.resultsRead=true;workflow.needsDocument=needsDocument;
+      recordResultsChange(data, merged.data, needsDocument, batchId, hasChangeResult);
+      data = merged.data;
+      workflow.handoffStamp='';
+      if (hasChangeResult) {
+        workflow.resultsRead=true;workflow.needsDocument=needsDocument;workflow.resultBatchId=batchId;
+      }
       markDirty(); renderAnnotations(); updateEditor(); queueAutosave();
-      startLocationReview();
+      if (hasChangeResult) startLocationReview();
+      note(merged.replied ? `已导入 ${merged.replied} 条讨论回复。` : '');
+    } else {
+      if (hasChangeResult) {
+        workflow.resultBatchId=batchId;workflow.resultsRead=true;workflow.needsDocument ||= needsDocument;
+      }
+      renderResultReview(); queueAutosave();
+      note('该批处理记录已导入，无需重复更新。');
     }
-    if(merged.applied)note('');
-    else note('该批处理记录已导入，无需重复更新。');
   }
 
   function toggleStatus(annotation) {
@@ -1049,14 +1242,107 @@
     startLocationReview();
     note(status === 'resolved' ? '已标记完成，批注原文作为记录保留，可撤销。' : '已重新设为待处理，下次交接会包含这条意见。');
   }
+  function validPromotionTarget(target, kind) {
+    try {
+      if (!target || JSON.stringify(target).length > 250000) return false;
+      core.validateTarget(target, kind);
+      const binaryType = data.source.type;
+      if (['pdf','docx','pptx'].includes(binaryType)) {
+        if (target[binaryType]?.sourceSha256 !== data.source.sha256) return false;
+        if (binaryType==='docx') core.validateDocxTarget(target);
+      } else if (target.pdf || target.docx || target.pptx) return false;
+      return !wholeTarget(target);
+    } catch (_) { return false; }
+  }
+  function existingPromotion(source, comment, target) {
+    return data.annotations.find(item => item.discussionSource?.annotationId === source.annotationId &&
+      item.discussionSource.replyId === source.replyId && item.comment === comment &&
+      (wholeTarget(target) ? wholeTarget(item.target) : JSON.stringify(item.target) === JSON.stringify(target)));
+  }
+  function revealRequirement(annotation) {
+    activeAnnotationId = annotation.id;
+    expandedAnnotations.add(annotation.id);
+    $('annotation-filter').value = 'all'; window.HRUI.syncSelect('annotation-filter');
+    $('annotation-search').value = '';
+    layout.reviewing(); renderAnnotations(); updateEditor(); queueAutosave();
+    const card = Array.from($('annotation-list').children).find(node => node.dataset.annotationId === annotation.id);
+    card?.scrollIntoView({block:'nearest'});
+  }
+  function promotionSource(state) {
+    const thread = data?.annotations.find(item => item.id === state.annotation.id);
+    if (busy || channel !== state.channel || !thread || !isDiscussion(thread) || thread.revision !== state.annotation.revision ||
+        !thread.replies?.some(reply => reply.id === state.reply.id && reply.author === 'agent' && reply.text === state.reply.text)) return null;
+    return {annotationId:thread.id,replyId:state.reply.id};
+  }
+  const promotion = window.HRDiscussionPromotion({
+    send,validate:validPromotionTarget,describeTarget:targetText,wholeTarget,pageTarget,
+    canReselect:() => !busy && !editingId && !draftDirty(),
+    commit(state, comment) {
+      const source=promotionSource(state);
+      if (!source || !comment || !state.target) return false;
+      const existing=existingPromotion(source,comment,state.target);
+      if (existing) {revealRequirement(existing); return true;}
+      if (data.annotations.length >= 10000) {note('这份文档已达到批注数量上限。',true);return false;}
+      const now=new Date().toISOString();
+      const annotation={id:id(),revision:1,status:'open',history:[],intent:'change',discussionSource:source,
+        kind:state.target.kind,target:structuredClone(state.target),view:structuredClone(state.target === state.annotation.target ? state.annotation.view || view() : view()),
+        comment,createdAt:now,updatedAt:now};
+      recordChange(null,annotation,data.annotations.length);
+      data.annotations.push(annotation);
+      guideAnnotated=true;markDirty();revealRequirement(annotation);startLocationReview();
+      note('修改要求已创建，可交给 agent。');return true;
+    },
+    reselect(state, comment) {
+      const source=promotionSource(state);
+      if (!source || !comment) return false;
+      clearEditor(); draftDiscussionSource=source;
+      pendingTarget=null; $('target-preview').hidden=true; $('comment-input').value=comment;
+      send('clear-selection');send('clear-focus');
+      const kind=state.annotation.kind;
+      setMode(kind==='region' && isPdf(data) ? 'element' : kind);
+      layout.selecting();updateEditor();
+      note('请在文档中选定修改位置，再点击「创建修改要求」。');return true;
+    }
+  });
+  function startPromotion(thread,reply,excerpt) {
+    if (busy || !previewReady) {note('预览载入后即可核对原位置。',true);return;}
+    promotion.open(thread,reply,excerpt,channel,id());
+  }
   function saveAnnotation() {
     const comment = $('comment-input').value.trim();
-    if (!data || !pendingTarget || !comment) { note('请先选择批注目标并填写修改意见。', true); return; }
+    if (busy || !data) return;
+    if (!pendingTarget || !comment) { note('请先选择批注目标并填写内容。', true); return; }
     if (data.annotations.length >= 10000 && !editingId) { note('单个副本最多支持 10000 条批注。', true); return; }
     const now = new Date().toISOString();
     const existing = editingId && data.annotations.find(annotation => annotation.id === editingId);
+    if (draftFollowUp) {
+      if (!isDiscussion(existing) || !canFollowUp(existing) || comment.length > 4000) { note('无法保存这条追问。请检查文字长度，或在同一位置发起新讨论。', true); return; }
+      const annotation = {
+        ...existing, revision: core.annotationRevision(existing) + 1, updatedAt: now,
+        replies: [...(existing.replies || []), {id: id(), author: 'user', text: comment, createdAt: now}]
+      };
+      const index = data.annotations.indexOf(existing);
+      recordChange(existing, annotation, index);
+      data.annotations[index] = annotation;
+      markDirty(); clearEditor(true); renderAnnotations(); startLocationReview();
+      note('追问已保存，可随交接材料发送给 agent。');
+      return;
+    }
     if (pendingTarget.kind === 'page') pendingTarget.viewport = view();
     const annotation = {revision: existing ? core.annotationRevision(existing) + 1 : 1, status: 'open', history: existing?.history || [], id: existing?.id || id(), kind: pendingTarget.kind, comment, createdAt: existing?.createdAt || now, updatedAt: now, target: structuredClone(pendingTarget), view: view()};
+    if (draftIntent === 'discussion') {
+      annotation.intent = 'discussion';
+      annotation.replies = existing?.replies || [];
+    }
+    const source=existing?.discussionSource || draftDiscussionSource;
+    if (source) {
+      annotation.discussionSource=structuredClone(source);
+      if (!existing) {
+        const duplicate=existingPromotion(source,comment,annotation.target);
+        if (duplicate) {clearEditor(true);revealRequirement(duplicate);return;}
+        annotation.intent='change';
+      }
+    }
     if (existing?.targetHistory) annotation.targetHistory = structuredClone(existing.targetHistory);
     const targetChanged = existing && JSON.stringify(existing.target) !== JSON.stringify(annotation.target);
     if (targetChanged) {
@@ -1069,9 +1355,10 @@
     locations.delete(annotation.id);
     manualLocationRequests.delete(annotation.id);
     guideAnnotated = true;
-    markDirty(); clearEditor(true); renderAnnotations(); window.HRUI.saved($('save-button'));
+    markDirty(); clearEditor(true); renderAnnotations();
     startLocationReview();
-    note(targetChanged ? '新位置已保存，原定位保留作记录；交给 agent 时会使用新的位置。' : existing ? '批注已更新。准备好后，点击「交给 agent」交付本轮意见。' : '批注已添加。准备好后，点击「交给 agent」；下载副本可留作备份。',false,{duration:4500});
+    if (source && !existing) revealRequirement(annotation);
+    note(targetChanged ? '新位置已保存。' : isDiscussion(annotation) ? (existing ? '讨论已更新。' : '讨论已保存。') : existing ? '批注已更新。' : '批注已添加。');
   }
   function recordChange(before, after, index) {
     undoStack.push({before: before ? structuredClone(before) : null, after: after ? structuredClone(after) : null, index});
@@ -1094,6 +1381,7 @@
     }
     workflow.handoffStamp='';
     if(typeof change.resultsReadBefore==='boolean') {
+      workflow.resultBatchId = redo ? change.batchAfter : change.batchBefore;
       workflow.resultsRead=redo || change.resultsReadBefore;
       workflow.needsDocument=(workflow.documentReadAt || '')===change.documentReadAt ? (redo ? change.needsDocumentAfter : change.needsDocumentBefore) : workflow.resultsRead && !workflow.documentRead;
     }
@@ -1118,31 +1406,47 @@
   }
   function inspectLocation(annotation,options={}) {
     if(busy || !previewReady)return;
-    const readOnly=core.annotationStatus(annotation)==='resolved';
-    if(readOnly && !options.review)return;
+    const discussion = isDiscussion(annotation);
+    const resolved=core.annotationStatus(annotation)==='resolved';
+    if(resolved && !options.review)return;
+    const compare=annotation.kind==='text';
+    const readOnly=resolved || (compare && Boolean(options.review));
     locationInspection={id:annotation.id,revision:core.annotationRevision(annotation),target:JSON.stringify(annotation.target),sourceHash:data.source.sha256,status:core.annotationStatus(annotation),history:JSON.stringify(annotation.history || []),readOnly,review:Boolean(options.review),token:id(),originalText:targetText(annotation.target),candidates:[],selected:-1,viewed:false};
     $('location-preview-bar').hidden=true;
-    $('location-dialog-title').textContent=options.review ? '复核处理结果' : '确认批注位置';
-    $('location-current-title').textContent=readOnly ? '当前内容对照' : '选择并核对当前位置';
+    $('location-dialog-title').textContent=discussion ? '确认讨论位置' : options.review ? '复核处理结果' : '确认批注位置';
+    $('location-dialog').dataset.textReview = String(compare);
+    $('location-current-title').textContent=compare ? '当前版本' : readOnly ? '当前内容对照' : '选择并核对当前位置';
+    $('location-original-title').textContent=compare ? '批注时的原文' : '原位置记录';
+    $('location-original-context').hidden=compare;
+    $('location-confirm-help').hidden=readOnly;
     const feedback=annotation.history?.at(-1);
-    $('location-feedback').hidden=!feedback;
-    $('location-feedback').textContent=feedback ? `${feedback.revision<core.annotationRevision(annotation)?'上一版处理说明':readOnly?'完成说明':'未完成说明'} · 第 ${feedback.revision} 版 · ${feedback.by==='user'?'你':feedback.by}：${feedback.summary || '未附说明'}` : '';
+    const reply = discussion && annotation.replies?.findLast(message => message.author === 'agent');
+    const receipt=resolved && feedback?.revision===core.annotationRevision(annotation) ? feedback : null;
+    locationInspection.reportedDeletion=receipt?.changeType==='deleted';
+    locationInspection.reportedAddition=compare && Boolean(receipt?.addedText);
+    $('location-feedback-details').hidden=!feedback && !reply;
+    $('location-feedback-details').open=!compare || Boolean(reply);
+    $('location-feedback').hidden=!feedback && !reply;
+    $('location-feedback-details').querySelector('summary').textContent=discussion ? 'Agent 回复' : '处理说明';
+    $('location-feedback').textContent=reply ? reply.text : feedback ? `${feedback.revision<core.annotationRevision(annotation)?'上一版处理说明':resolved?'完成说明':'未完成说明'} · 第 ${feedback.revision} 版 · ${feedback.by==='user'?'你':feedback.by}：${feedback.summary || '未附说明'}` : '';
     $('confirm-location').hidden=readOnly || wholeTarget(annotation.target);$('reselect-location').hidden=readOnly || wholeTarget(annotation.target);
     $('review-current-document').hidden=!options.review;
+    $('review-current-document').textContent='查看当前文档';
     const inQueue=Boolean(options.review && resultReviewQueue),queueIndex=resultReviewQueue?.indexOf(annotation.id) ?? -1;
-    $('result-review-position').hidden=!inQueue;$('result-review-position').textContent=inQueue ? `第 ${queueIndex+1} / ${resultReviewQueue.length} 条 · ${readOnly?'完成记录，核对不会改变状态':core.taskState(annotation)==='new'?'新增意见':'待处理意见'}` : '';
-    $('review-previous').hidden=!inQueue;$('review-previous').disabled=queueIndex<=0;
+    $('result-review-position').hidden=!inQueue || (compare && resultReviewQueue.length===1);$('result-review-position').textContent=inQueue ? `第 ${queueIndex+1} / ${resultReviewQueue.length} 条 · ${resolved?'已处理':core.taskState(annotation)==='new'?'新增意见':'待处理意见'}` : '';
+    $('review-previous').hidden=!inQueue || resultReviewQueue.length===1;$('review-previous').disabled=queueIndex<=0;
     $('review-next').hidden=!inQueue;$('review-next').textContent=queueIndex===resultReviewQueue?.length-1 ? '结束复核' : '下一条';
     $('location-opinion').textContent=annotation.comment;
-    $('location-confirm-help').textContent=readOnly ? '完成记录仅供复核，不自动匹配相似原文，也不更换旧定位。' : '确认位置会保留原定位记录；修改意见仍是待处理。';
+    $('location-confirm-help').textContent=readOnly ? '' : '确认后会保留原位置，意见仍待处理。';
     $('location-original').textContent=targetText(annotation.target);
     const quote=annotation.target.quote || {};
     $('location-original-context').textContent=[quote.prefix,quote.suffix].filter(Boolean).join(' … ');
     $('location-review-status').textContent='正在读取当前文档中的候选位置…';
     $('location-candidates').replaceChildren();$('confirm-location').disabled=true;
     window.HRUI.openDialog($('location-dialog'));
-    if(wholeTarget(annotation.target))receiveLocationCandidates({requestId:annotation.id,locationToken:locationInspection.token,candidates:[]});
-    else send('review-candidates',{target:annotation.target,requestId:annotation.id,locationToken:locationInspection.token});
+    if(wholeTarget(annotation.target) || ((compare || locationInspection.reportedDeletion) && readOnly && workflow.needsDocument))receiveLocationCandidates({requestId:annotation.id,locationToken:locationInspection.token,candidates:[]});
+    else send('review-candidates',{target:annotation.target,requestId:annotation.id,locationToken:locationInspection.token,compare:compare || (readOnly && annotation.kind==='element'),
+      replacementText:receipt?.replacementText,addedText:receipt?.addedText});
   }
   function inspectionAnnotation() {
     const state=locationInspection,annotation=data?.annotations.find(item=>item.id===state?.id);
@@ -1150,7 +1454,7 @@
   }
   function candidateNeedsViewing(candidate) {return candidate.target.kind==='region' || (candidate.target.kind==='page' && !wholeTarget(candidate.target)) || candidate.target.tag==='img';}
   function showTextDifference(node,oldText,newText,previous) {
-    const a=Array.from(oldText.slice(0,1600)),b=Array.from(newText.slice(0,1600));let start=0,end=0;
+    const a=Array.from(oldText),b=Array.from(newText);let start=0,end=0;
     while(start<Math.min(a.length,b.length) && a[start]===b[start])start++;
     while(end<Math.min(a.length,b.length)-start && a[a.length-1-end]===b[b.length-1-end])end++;
     const value=previous?a:b;node.replaceChildren(document.createTextNode(value.slice(0,start).join('')));
@@ -1167,7 +1471,7 @@
     const copy=$('location-candidates').querySelector(`[data-candidate-copy="${index}"]`);if(copy)showTextDifference(copy,locationInspection.originalText,selected.text,false);
     const needsView=candidateNeedsViewing(selected);
     $('confirm-location').disabled=needsView || locationInspection.readOnly;
-    $('location-confirm-help').textContent=locationInspection.readOnly ? '完成记录仅供复核。原定位和完成说明保留，不更换目标或重新要求 agent 处理。' : needsView ? '先在文档中查看区域或页面，再确认。原定位记录会保留，意见仍待处理。' : '确认位置会保留原定位记录；修改意见仍是待处理。';
+    $('location-confirm-help').textContent=locationInspection.readOnly ? '' : needsView ? '先在文档中查看区域或页面，再确认。原定位记录会保留，意见仍待处理。' : '确认位置会保留原定位记录；修改意见仍是待处理。';
   }
   function previewLocation(index) {
     chooseLocation(index);const candidate=locationInspection?.candidates[index];if(!candidate)return;
@@ -1178,24 +1482,95 @@
     layout.reading();window.HRUI.closeDialog($('location-dialog'));send('preview-candidate',{target:candidate.target});
   }
   function receiveLocationCandidates(message) {
-    if(!inspectionAnnotation() || message.requestId!==locationInspection.id || message.locationToken!==locationInspection.token)return;
+    const annotation=inspectionAnnotation();
+    if(!annotation || message.requestId!==locationInspection.id || message.locationToken!==locationInspection.token)return;
     const candidates=[];
-    // A deleted completed target is a historical record, not a suggestion to inspect
-    // whatever now occupies its old structural path.
-    for(const candidate of locationInspection.readOnly && message.status==='missing' ? [] : Array.isArray(message.candidates)?message.candidates.slice(0,6):[]) {
+    const textReview=annotation.kind==='text';
+    const kind=message.comparison?.kind;
+    const objectReview=kind==='object' && annotation.kind==='element' && isPptx(data) && locationInspection.readOnly;
+    const acceptsComparison=objectReview || textReview || (kind==='deleted' && annotation.kind==='element' && locationInspection.readOnly);
+    let suggestions=Array.isArray(message.candidates) ? message.candidates.slice(0,6) : [];
+    // Manual relocation must keep all plausible positions available for explicit confirmation.
+    const showComparison=acceptsComparison && (locationInspection.readOnly || suggestions.length<=1);
+    const comparison=showComparison && ['replacement','unchanged','reported','deleted','added','object'].includes(kind) ? message.comparison : null;
+    if(comparison) suggestions=comparison.candidate ? [comparison.candidate] : [];
+    else if(locationInspection.readOnly && (textReview || message.status==='missing')) suggestions=[];
+    for(const candidate of suggestions) {
       try {
         if(JSON.stringify(candidate.target).length>250000)continue;
         core.validateTarget(candidate.target,candidate.target.kind);
-        if(candidate.target.kind!==inspectionAnnotation().kind)continue;
+        if(candidate.target.kind!==annotation.kind)continue;
         if(isPdf(data) && candidate.target.pdf?.sourceSha256!==data.source.sha256)continue;
+        if(isPptx(data) && candidate.target.pptx?.sourceSha256!==data.source.sha256)continue;
         if(isDocx(data) && candidate.target.docx?.sourceSha256!==data.source.sha256)continue;
-        candidates.push({target:structuredClone(candidate.target),label:String(candidate.label || '候选位置').slice(0,160),text:String(candidate.text || targetText(candidate.target)).slice(0,1600),prefix:String(candidate.prefix || '').slice(0,160),suffix:String(candidate.suffix || '').slice(0,160)});
+        candidates.push({target:structuredClone(candidate.target),label:String(candidate.label || '候选位置').slice(0,160),text:textReview ? targetText(candidate.target) : String(candidate.text || targetText(candidate.target)).slice(0,1600),prefix:String(candidate.prefix || '').slice(0,160),suffix:String(candidate.suffix || '').slice(0,160)});
       }catch(_) { /* Invalid or stale evidence never becomes a confirmation target. */ }
     }
     locationInspection.candidates=candidates;
-    const whole=wholeTarget(inspectionAnnotation().target);
+    const whole=wholeTarget(annotation.target);
     $('location-review-status').textContent=whole ? '这条意见覆盖整个文件。请结合处理说明阅读当前版本。' : locationInspection.readOnly && !candidates.length ? '原定位内容已变化或删除。结合完成说明阅读当前文档，完成记录仍保留。' : candidates.length ? (candidates.length===1 ? '找到一个可核对的位置，请检查原文与当前位置。' : '找到多个候选，请根据上下文选择，不会自动绑定。') : '没有找到可靠的候选；原文可能已删除。请在文档中重新选择，或保留批注记录。';
     const list=$('location-candidates');list.replaceChildren();
+    if(comparison || (textReview && locationInspection.readOnly) || (workflow.needsDocument && locationInspection.reportedDeletion)) {
+      const status=$('location-review-status'),jump=$('review-current-document');
+      const reportedDeletion=locationInspection.reportedDeletion;
+      status.textContent='';jump.hidden=false;jump.textContent='查看当前文档';
+      if(workflow.needsDocument && locationInspection.readOnly) {
+        list.append(textNode('p','navigation-empty','请先读取改稿，再核对这条意见。'));
+        jump.textContent='读取改稿';
+      } else if(objectReview && candidates.length===1) {
+        const current=candidates[0];
+        const appendImage=(parent,target,alt)=>{
+          const src=target.pptx?.object?.preview;
+          if(src && /^data:image\/png;base64,/.test(src)) {
+            const img=document.createElement('img');img.src=src;img.alt=alt;img.className='pptx-compare-image';parent.append(img);
+          }
+        };
+        appendImage($('location-original'),annotation.target,'批注时的对象');
+        list.append(textNode('p','',current.text));
+        appendImage(list,current.target,'当前对象');
+        locationInspection.previewOnly={target:current.target,label:current.label};
+        jump.textContent='定位当前对象';
+      } else if(comparison?.kind==='added' && candidates.length===1) {
+        $('location-original-title').textContent='原句';
+        $('location-current-title').textContent='句后新增';
+        const copy=textNode('p','','');
+        copy.append(textNode('ins','',candidates[0].text));list.append(copy);
+        locationInspection.previewOnly={target:candidates[0].target,label:'句后新增的文字'};
+        locationInspection.candidates=[];
+        $('confirm-location').hidden=true;$('location-confirm-help').hidden=true;
+        if(reportedDeletion)status.textContent='处理者回报已删除；改稿中原句仍在，句后还有新增文字。';
+        jump.textContent='定位新增内容';
+      } else if(comparison?.kind==='deleted') {
+        $('location-original').replaceChildren(textNode('del','',locationInspection.originalText));
+        list.append(textNode('strong','deletion-result',textReview ? '原句已删除' : isPptx(data) ? '原对象已删除' : '原段落已删除'));
+        const before=String(comparison.before || '').slice(-80),after=String(comparison.after || '').slice(0,80);
+        if(before || after) {
+          const context=textNode('p','deletion-context','');
+          context.append(document.createTextNode(before),textNode('span','deletion-mark','删除处'),document.createTextNode(after));
+          list.append(context);
+        }
+        // Surviving text provides a scroll destination, never a replacement annotation target.
+        if(candidates.length)locationInspection.previewOnly={target:candidates[0].target,label:'删除处附近的文字'};
+        locationInspection.candidates=[];
+        $('confirm-location').hidden=true;$('location-confirm-help').hidden=true;
+        if(locationInspection.reportedAddition)status.textContent='处理者回报已新增，改稿中原句已删除，请核对。';
+        if(locationInspection.previewOnly)jump.textContent='查看删除处';
+      } else if(candidates.length===1 && comparison) {
+        const copy=textNode('p','',candidates[0].text);
+        copy.dataset.candidateCopy='0';list.append(copy);chooseLocation(0);
+        const statuses={unchanged:'这段文字与原文相同。',replacement:'已定位改后的文字。',reported:'找到了处理者回报的文字，请核对位置。'};
+        status.textContent=locationInspection.reportedAddition ? '找到了原批注位置，尚未核实回报的句后新增内容。' : reportedDeletion ? '处理者回报已删除，这里仍有文字，请核对。' : statuses[comparison.kind];
+        jump.textContent='在文档中定位';
+      } else {
+        const messageText=locationInspection.reportedAddition ? '处理者回报已补充文字，当前文档中无法确认新增位置。' : reportedDeletion ? '处理者回报已删除，当前文档中无法确认删除处。' :
+          message.status==='ambiguous' ? '有多处相似文字，请在文档中核对。' : '未能确定改后位置。原句可能已删除，或附近文字也有改动。';
+        list.append(textNode('p','navigation-empty',messageText));
+      }
+      return;
+    }
+    if(locationInspection.reportedDeletion && !whole) {
+      $('location-review-status').textContent=candidates.length ? '处理者回报已删除，请核对当前文档中的对应位置。' : '处理者回报已删除，当前文档中无法确认删除处。';
+    }
     candidates.forEach((candidate,index)=>{
       const card=textNode('section','location-candidate','');
       const label=document.createElement('label');const radio=document.createElement('input');radio.type='radio';radio.name='review-location';radio.value=String(index);radio.hidden=locationInspection.readOnly;radio.addEventListener('change',()=>chooseLocation(index));
@@ -1205,14 +1580,13 @@
       const viewButton=textNode('button','text-button','在文档中查看');viewButton.type='button';viewButton.addEventListener('click',()=>previewLocation(index));card.append(viewButton);list.append(card);
     });
     if(!candidates.length)list.append(textNode('p','navigation-empty',whole ? '整体意见没有单独的位置。当前文件：'+data.source.name : locationInspection.readOnly ? '当前文档中没有可靠的原目标。可查看当前文档，或继续下一条复核。' : '无可靠候选。不猜测新原文，也不自动更换目标。'));
-    if(locationInspection.readOnly)$('location-confirm-help').textContent='完成记录仅供复核，不自动匹配相似原文，也不更换旧定位。';
     if(candidates.length===1)chooseLocation(0);
   }
   function confirmLocation() {
     const annotation=inspectionAnnotation(),state=locationInspection,candidate=state?.candidates[state.selected];
     if(!annotation || !candidate || busy || state.readOnly)return;
     if(candidateNeedsViewing(candidate) && !state.viewed)return;
-    if(draftDirty()){note('先保存或取消编辑框中的意见，再确认位置；草稿仍保留。',true);return;}
+    if(draftDirty() || draftFollowUp){note('先保存或取消编辑框中的意见，再确认位置；草稿仍保留。',true);return;}
     if((annotation.targetHistory?.length || 0)>=100){note('此批注已保存 100 次定位记录，请新建批注。',true);return;}
     const now=new Date().toISOString(),next=structuredClone(annotation);
     next.revision=core.annotationRevision(annotation)+1;next.updatedAt=now;next.status='open';next.target=structuredClone(candidate.target);next.view=view();
@@ -1222,16 +1596,20 @@
     locations.set(next.id,{status:'exact',message:'你已确认当前位置；原定位保留在历史记录中。'});manualLocationRequests.delete(next.id);
     if(editingId===next.id){pendingTarget=structuredClone(next.target);draftTargetChanged=false;setTarget(pendingTarget);}
     locationInspection=null;$('location-preview-bar').hidden=true;window.HRUI.closeDialog($('location-dialog'));
-    markDirty();renderAnnotations();updateEditor();note('已确认新位置，原定位保留为记录。修改意见仍待处理，可撤销。');
+    markDirty();renderAnnotations();updateEditor();note(isDiscussion(next) ? '已确认讨论的新位置。原定位留在历史记录里，可撤销。' : '已确认新位置，原定位保留为记录。修改意见仍待处理，可撤销。');
   }
-  function edit(annotation) {
+  function edit(annotation, followUp = false) {
+    if (busy || (followUp && (!isDiscussion(annotation) || !canFollowUp(annotation)))) return;
     if (draftDirty() && !confirm('编辑框中有未保存的修改。确定切换到这条批注吗？')) return;
     readingContextOpen=false;setComposerOpen(true);
     layout.reveal();activeAnnotationId=annotation.id;expandedAnnotations.add(annotation.id);
     editingId = annotation.id;
-    $('comment-input').value = annotation.comment;
-    draftBaseline = annotation.comment;
-    setMode(annotation.kind === 'page' && wholeTarget(annotation.target) ? 'browse' : annotation.kind === 'region' ? 'element' : annotation.kind);
+    draftDiscussionSource = null;
+    draftIntent = core.annotationIntent(annotation);
+    draftFollowUp = followUp;
+    draftBaseline = followUp ? '' : annotation.comment;
+    $('comment-input').value = draftBaseline;
+    setMode(followUp || (annotation.kind === 'page' && wholeTarget(annotation.target)) ? 'browse' : annotation.kind === 'region' && isPdf(data) ? 'element' : annotation.kind);
     const restoredTarget = structuredClone(annotation.target);
     if (annotation.kind === 'page' && wholeTarget(restoredTarget)) restoredTarget.scope = 'whole-document';
     setTarget(restoredTarget);
@@ -1245,27 +1623,31 @@
     if (draftDirty() && !confirm('编辑框中有未保存的修改。确定切换到这条批注并重新选择位置吗？')) return;
     layout.reveal();activeAnnotationId=annotation.id;expandedAnnotations.add(annotation.id);
     editingId = annotation.id; draftBaseline = annotation.comment;
+    draftDiscussionSource = null;
+    draftIntent = core.annotationIntent(annotation);
+    draftFollowUp = false;
     $('comment-input').value = annotation.comment;
     pendingTarget = null; draftTargetChanged = false;
     $('target-preview').hidden = true; send('clear-selection'); send('clear-focus');
-    setMode(annotation.kind === 'page' ? 'page' : annotation.kind === 'region' ? 'element' : annotation.kind);
+    setMode(annotation.kind === 'page' ? 'page' : annotation.kind === 'region' && isPdf(data) ? 'element' : annotation.kind);
     updateEditor(); renderAnnotations();
     layout.reading();
     note('在预览中重新选择位置，再点击「更新批注」。意见会保留，保存后原位置也会留作记录。');
   }
-  async function download(requestedFormat) {
-    if (draftDirty()) { note('编辑框中还有未保存的修改，请先点击「保存批注」或「更新批注」，再下载副本。', true); return; }
+  async function download(requestedFormat, report = note) {
+    if (draftDirty()) { report('请先保存正在编辑的批注。', true); return; }
     await core.validateData(data);
     const format = requestedFormat || $('export-format').value;
-    const basename = data.source.name.replace(/\.(html?|xhtml|docx|pdf)$/i, '').replace(/[\\/:*?"<>|]/g, '_') + '.review';
+    const basename = data.source.name.replace(/\.(html?|xhtml|docx|pptx|pdf)$/i, '').replace(/[\\/:*?"<>|]/g, '_') + '.review';
     if (format === 'annotations') {
       const blob = new Blob([core.serialize(core.createAnnotationExport(data), true)], {type: 'application/json;charset=utf-8'});
-      downloadBlob(blob, basename + '.json');
-      finishDownload(format, '已导出轻量批注，不含原文件快照和编辑界面。请将 JSON 与原文件一起交给 agent；DOCX / PDF JSON 可选择配套原文件恢复批注。');
+      await downloadBlob(blob, basename + '.json');
+      finishDownload(format, '已导出批注 JSON。', report);
       return;
     }
     const copy = document.documentElement.cloneNode(true);
     layout.cleanCopy(copy);
+    delete copy.dataset.appearance;
     copy.querySelector('#html-review-data').textContent = core.serialize(data);
     const copiedFrame = copy.querySelector('#preview-frame');
     copiedFrame.removeAttribute('srcdoc'); copiedFrame.removeAttribute('src'); copiedFrame.hidden = true;
@@ -1273,6 +1655,7 @@
     for (const node of copy.querySelectorAll('[data-ui-transient],[data-site-only],.select-popover')) node.remove();
     for (const node of copy.querySelectorAll('[data-motion],[inert]')) { node.removeAttribute('data-motion'); node.removeAttribute('inert'); }
     for (const panel of copy.querySelectorAll('[data-settings-panel]')) panel.removeAttribute('aria-hidden');
+    copy.querySelector('#pptx-preview').replaceChildren(); copy.querySelector('#pptx-preview').hidden=true;
     copy.querySelector('#pdf-preview').replaceChildren(); copy.querySelector('#pdf-preview').hidden=true;
     copy.querySelector('#pdf-thumbnails').replaceChildren(); copy.querySelector('#pdf-thumbnails').hidden=true; copy.querySelector('#pdf-thumbnail-toggle').setAttribute('aria-expanded','false');
     for(const selector of ['#pdf-search-bar','#pdf-scan-guide','#location-preview-bar','#result-review'])copy.querySelector(selector).hidden=true;
@@ -1298,18 +1681,25 @@
     copy.querySelector('#reading-expand').setAttribute('aria-label','展开当前意见全文');
     copy.querySelector('#reading-expand-label').textContent='展开';
     copy.querySelector('#reading-comment').tabIndex=-1;
-    copy.querySelector('#reading-comment').textContent='';copy.querySelector('#reading-comment').removeAttribute('title');
+    copy.querySelector('#reading-comment').textContent='';
     copy.querySelector('#reading-position').textContent='';
     copy.querySelector('#composer-content').hidden=false;copy.querySelector('#composer-content').removeAttribute('aria-hidden');
     copy.querySelector('#composer-toggle').setAttribute('aria-expanded','true');
     copy.querySelector('#composer-toggle').setAttribute('aria-label','收起编辑区');
-    copy.querySelector('#composer-toggle').title='收起编辑区，专注查看批注';
+    copy.querySelector('#composer-toggle').title='收起编辑区';
     copy.querySelector('.editor-section').dataset.collapsed='false';
     copy.querySelector('.editor-section').dataset.hasDraft='false';
     copy.querySelector('#review-progress').textContent = '意见与处理记录';
     copy.querySelector('#annotation-position').textContent='— / 0';
     copy.querySelector('#annotation-previous').disabled=true;copy.querySelector('#annotation-next').disabled=true;
     copy.querySelector('#comment-input').textContent = '';
+    copy.querySelector('#comment-input').maxLength = 20000;
+    copy.querySelector('#comment-input').placeholder = '写下具体的修改建议…';
+    copy.querySelector('#comment-label-text').textContent = '修改意见';
+    for (const button of copy.querySelectorAll('[data-intent]')) {
+      button.disabled = true;
+      button.setAttribute('aria-pressed', String(button.dataset.intent === 'change'));
+    }
     copy.querySelector('#target-preview').hidden = true;
     copy.querySelector('#target-preview').dataset.expanded = 'false';
     copy.querySelector('#target-summary-toggle').setAttribute('aria-expanded','false');
@@ -1319,7 +1709,11 @@
     copy.querySelector('#workflow-details-toggle').setAttribute('aria-expanded','false');
     copy.querySelector('#workflow-details-toggle').querySelector('span').textContent='流程详情';
     for (const selector of ['#target-text', '#target-selector', '#target-kind']) copy.querySelector(selector).textContent = '';
+    copy.querySelector('#promotion-comment').textContent = '';
+    for (const id of ['promotion-original','promotion-status','promotion-candidates']) copy.querySelector('#'+id).replaceChildren();
     copy.querySelector('#data-preview').textContent = '';
+    copy.querySelector('#saved-workspaces').replaceChildren();
+    copy.querySelector('#new-workspace').removeAttribute('href');
     copy.querySelector('#agent-task-text').textContent = '';
     for (const selector of ['#handoff-source', '#handoff-summary', '#agent-task-help', '#copy-agent-status', '#document-outline', '#document-search-results', '#document-search-status']) copy.querySelector(selector).replaceChildren();
     copy.querySelector('#document-search').value = ''; copy.querySelector('#document-search').removeAttribute('value');
@@ -1335,7 +1729,11 @@
     copy.querySelector('#drop-overlay').hidden = true;
     copy.querySelector('#entry-select').replaceChildren();
     copy.querySelector('#entry-label').hidden = true;
-    copy.querySelector('#status').hidden = true;copy.querySelector('#status-dismiss').hidden=true;copy.querySelector('.notice-surface').removeAttribute('data-motion');
+    copy.querySelector('#status').replaceChildren(); copy.querySelector('#status').hidden = true;
+    copy.querySelector('#status').classList.remove('error');
+    copy.querySelector('#status-dismiss').hidden = true;
+    copy.querySelector('#operation-announcement').replaceChildren();
+    copy.querySelector('.notice-surface').removeAttribute('data-progress');
     copy.querySelector('#warnings').replaceChildren(); copy.querySelector('#warnings').hidden = true;
     copy.querySelector('#html-review-example').textContent = 'null';
     copy.querySelector('#pair-source').hidden=true;
@@ -1348,10 +1746,15 @@
       if (typeof CompressionStream === 'undefined') throw new Error('当前浏览器不支持压缩副本，请选择 HTML 副本或轻量批注。');
       blob = new Blob([await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()], {type: 'application/gzip'});
     }
-    downloadBlob(blob, basename + (format === 'gzip' ? '.html.gz' : '.html'));
-    finishDownload(format, format === 'gzip' ? '已生成压缩副本。解压得到 .review.html 后可继续编辑；交给 agent 时请先用脚本提取批注。' : '已生成下载副本。请确认浏览器完成下载；以后直接打开该副本即可继续编辑。');
+    await downloadBlob(blob, basename + (format === 'gzip' ? '.html.gz' : '.html'));
+    finishDownload(format, format === 'gzip' ? '已生成压缩副本。' : '已生成下载副本。', report);
   }
-  function downloadBlob(blob, filename) {
+  async function downloadBlob(blob, filename) {
+    if (window.HRDesktop) {
+      const saved = await window.HRDesktop.save(new Uint8Array(await blob.arrayBuffer()), filename);
+      if (!saved) throw new DOMException('已取消保存，当前工作区已保留。', 'AbortError');
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -1359,14 +1762,19 @@
     document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
-  function finishDownload(format, message) {
+  function finishDownload(format, message, report) {
     window.HRUI.closeBackup();
-    dirty = false; lastExportFormat = format; updateSaveState(); note(message);
+    dirty = false; lastExportFormat = format; updateSaveState(); report(message);
     renderResultReview(); queueAutosave();
   }
   function updateExportFormat() {
     autosavePaused = false;
     const format = $('export-format').value;
+    $('export-format-help').textContent = {
+      html: '重新打开副本即可继续审阅。',
+      gzip: '解压后打开副本即可继续审阅。',
+      annotations: '请将 JSON 与原文档一起保留。'
+    }[format];
     $('download-button').textContent = {html: '保存完整工作区', gzip: '保存压缩工作区', annotations: '导出单独批注 JSON'}[format];
     window.HRUI.syncSelect('export-format');
     queueAutosave();
@@ -1406,19 +1814,12 @@
   function updateGuide() {
     $('onboarding-card').hidden = guideDismissed || !data;
     const stage=$('result-review').dataset.stage;
-    const current=['read-return','review'].includes(stage) ? 2 : ['handoff','prepared'].includes(stage) ? 1 : 0;
+    const current=['read-return','review','discussion'].includes(stage) ? 2 : ['handoff','prepared'].includes(stage) ? 1 : 0;
     Array.from(document.querySelectorAll('[data-guide-step]')).forEach((item,index)=>{item.dataset.complete=String(index<current);item.toggleAttribute('aria-current',index===current);if(index===current)item.setAttribute('aria-current','step');});
     const attention = data?.annotations.filter(needsLocationReview).length || 0;
     const incomplete = locationReview && !locationReview.checking && !locationReview.dismissed && data?.annotations.some(annotation => core.annotationStatus(annotation) === 'open' && !locations.has(annotation.id));
     const alert = workflow.needsDocument ? 'needs-document' : attention ? 'location-attention' : incomplete ? 'check-incomplete' : '';
-    // A newly discovered issue opens its explanation, but ordinary stage changes
-    // and typing do not reset the user's disclosure choice.
-    if (alert && alert !== workflowDisclosureAlert) {
-      workflowDetailsOpen = null;
-      if (alert !== 'needs-document') $('workflow-check-details').open = true;
-    }
-    workflowDisclosureAlert = alert;
-    const expanded = Boolean(data && (workflowDetailsOpen ?? Boolean(alert)));
+    const expanded = Boolean(data && workflowDetailsOpen);
     $('result-review').dataset.expanded = String(expanded);
     $('result-review').dataset.attention = String(Boolean(alert));
     $('workflow-details-toggle').setAttribute('aria-expanded', String(expanded));
@@ -1433,7 +1834,7 @@
     $('retry-recovery').hidden = !error;
   }
   function sessionSnapshot() {
-    return structuredClone({version: 1, data, localAccess, exampleWorkspace, guideAnnotated, workflow:{...workflow,sourceHash:data.source.sha256}, draft: {comment: $('comment-input').value, pendingTarget, editingId, baseline: draftBaseline, targetChanged: draftTargetChanged, mode}, dirty, lastExportFormat,
+    return structuredClone({version: 1, data, localAccess: local.snapshot(localAccess), exampleWorkspace, guideAnnotated, workflow:{...workflow,sourceHash:data.source.sha256}, draft: {comment: $('comment-input').value, pendingTarget, editingId, baseline: draftBaseline, targetChanged: draftTargetChanged, mode, intent: draftIntent, followUp: draftFollowUp, discussionSource:draftDiscussionSource}, dirty, lastExportFormat,
       preferences: {...layout.preferences(), width: $('preview-width').value, sidebar: $('sidebar-position').value, exportFormat: $('export-format').value}});
   }
   function queueAutosave() {
@@ -1474,9 +1875,15 @@
     if (!record || record.version !== 1 || !record.draft || !record.preferences || !Number.isFinite(Date.parse(record.savedAt))) throw new Error('恢复记录格式无效。');
     await core.validateData(record.data);
     const draft = record.draft;
-    if (typeof draft.comment !== 'string' || draft.comment.length > 20000 || typeof draft.baseline !== 'string' || draft.baseline.length > 20000 || !['browse', 'text', 'element', 'page', 'whole'].includes(draft.mode)) throw new Error('恢复草稿无效。');
+    if (typeof draft.comment !== 'string' || draft.comment.length > 20000 || typeof draft.baseline !== 'string' || draft.baseline.length > 20000 || !['browse', 'text', 'element', 'page', 'whole', ...(isPptx(record.data) ? ['region'] : [])].includes(draft.mode)) throw new Error('恢复草稿无效。');
+    if (draft.discussionSource != null && (draft.editingId || draft.intent !== 'change' ||
+        !['annotationId','replyId'].every(key => typeof draft.discussionSource[key] === 'string' && draft.discussionSource[key].trim() && draft.discussionSource[key].length<=200))) throw new Error('修改要求的讨论来源无效。');
     if (draft.pendingTarget) core.validateTarget(draft.pendingTarget, draft.pendingTarget.kind);
-    if (draft.editingId && !record.data.annotations.some(item => item.id === draft.editingId)) throw new Error('恢复批注不存在。');
+    const editing = draft.editingId && record.data.annotations.find(item => item.id === draft.editingId);
+    if (draft.editingId && !editing) throw new Error('恢复批注不存在。');
+    if ((draft.intent !== undefined && !['change', 'discussion'].includes(draft.intent)) ||
+        (draft.followUp !== undefined && typeof draft.followUp !== 'boolean') ||
+        (draft.followUp && (!isDiscussion(editing) || draft.comment.length > 4000 || draft.mode !== 'browse' || !draft.pendingTarget))) throw new Error('恢复草稿无效。');
     if (!['fluid', '390', '768', '1280'].includes(record.preferences.width) || !['left', 'right'].includes(record.preferences.sidebar) || !['html', 'gzip', 'annotations'].includes(record.preferences.exportFormat) || !['html', 'gzip', 'annotations'].includes(record.lastExportFormat)) throw new Error('恢复偏好无效。');
     return record;
   }
@@ -1489,14 +1896,17 @@
       exampleWorkspace = Boolean(record.exampleWorkspace);
       guideAnnotated = Boolean(record.guideAnnotated);
       if (localAccess?.directoryHandle) {
-        const entries = Array.isArray(localAccess.entries) ? localAccess.entries.filter(path => typeof path === 'string' && /\.(html?|xhtml|docx|pdf)$/i.test(path)) : [];
+        const entries = Array.isArray(localAccess.entries) ? localAccess.entries.filter(path => typeof path === 'string' && /\.(html?|xhtml|docx|pptx|pdf)$/i.test(path)) : [];
         if (!entries.includes(localAccess.entryPath)) entries.push(localAccess.entryPath);
         showFolderEntries(entries, localAccess.entryPath);
       }
       const savedFlow=record.workflow;
-      if(savedFlow?.sourceHash===data.source.sha256)workflow={handoffStamp:typeof savedFlow.handoffStamp==='string'?savedFlow.handoffStamp.slice(0,120):'',documentRead:savedFlow.documentRead===true,documentChanged:savedFlow.documentChanged===true,resultsRead:savedFlow.resultsRead===true,needsDocument:savedFlow.needsDocument===true,documentReadAt:typeof savedFlow.documentReadAt==='string' && Number.isFinite(Date.parse(savedFlow.documentReadAt))?savedFlow.documentReadAt:''};
+      if(savedFlow?.sourceHash===data.source.sha256)workflow={resultBatchId:typeof savedFlow.resultBatchId==='string' ? savedFlow.resultBatchId : '',handoffStamp:typeof savedFlow.handoffStamp==='string'?savedFlow.handoffStamp.slice(0,120):'',documentRead:savedFlow.documentRead===true,documentChanged:savedFlow.documentChanged===true,resultsRead:savedFlow.resultsRead===true,needsDocument:savedFlow.needsDocument===true,documentReadAt:typeof savedFlow.documentReadAt==='string' && Number.isFinite(Date.parse(savedFlow.documentReadAt))?savedFlow.documentReadAt:''};
       const draft = record.draft;
       mode = draft.mode === 'whole' || (draft.mode === 'page' && draft.pendingTarget && wholeTarget(draft.pendingTarget)) ? 'browse' : draft.mode; editingId = draft.editingId || null;
+      draftIntent = editingId ? core.annotationIntent(data.annotations.find(item => item.id === editingId)) : draft.intent || 'change';
+      draftFollowUp = Boolean(draft.followUp);
+      draftDiscussionSource = draft.discussionSource || null;
       pendingTarget = draft.pendingTarget ? structuredClone(draft.pendingTarget) : null;
       $('comment-input').value = draft.comment; draftBaseline = draft.baseline;
       // An older async session snapshot must not overwrite the latest layout choice.
@@ -1517,12 +1927,98 @@
       note('已恢复上次的文件、批注和未保存的草稿。');
     } finally { restoringSession = false; }
   }
+  function workspaceAddress(identifier) {
+    const url = new URL(baseWorkspaceUrl.href);
+    if (identifier !== 'main') url.searchParams.set('hr-workspace', identifier);
+    else if (!window.HRDesktop) url.hash = 'hr-continue-workspace';
+    return url.href;
+  }
+
+  async function isolateBrowserWorkspace() {
+    if (window.HRDesktop || !navigator.locks) return false;
+    const mode = workspaceId || continueMainWorkspace ? 'exclusive' : 'shared';
+    const acquired = await new Promise(resolve => {
+      navigator.locks.request(recoveryKey, {mode, ifAvailable: true}, lock => {
+        resolve(Boolean(lock));
+        // This lease belongs to the page and is released when the tab closes.
+        if (lock) return new Promise(() => {});
+      }).catch(() => resolve(true));
+    });
+    if (acquired) return false;
+    workspaceId = newWorkspaceId();
+    const address = workspaceAddress(workspaceId);
+    history.replaceState(null, '', address);
+    recoveryKey = 'workspace:' + address;
+    resumeKey = 'html-review.resume:' + recoveryKey;
+    await isolateBrowserWorkspace();
+    return true;
+  }
+
+  let workspaceListRequest = 0;
+  async function openWorkspaces() {
+    const request = ++workspaceListRequest;
+    const dialog = $('workspaces-dialog');
+    const list = $('saved-workspaces');
+    const add = $('new-workspace');
+    add.href = workspaceAddress(newWorkspaceId());
+    add.textContent = window.HRDesktop ? '在新窗口打开文档' : '在新标签页打开工作区';
+    $('workspaces-help').textContent = window.HRDesktop ? '可以一次选中多个文件，每份文档各用一个窗口。' : '在新标签页选择一份文档，可重复操作。';
+    list.replaceChildren();
+    window.HRUI.openDialog(dialog);
+    try {
+      const [entries, openKeys] = await Promise.all([
+        window.HRSession.list(workspaceGroup),
+        window.HRDesktop ? window.HRDesktop.openWorkspaceUrls().then(urls => urls.map(url => 'workspace:' + url)) :
+          navigator.locks?.query().then(locks => locks.held.map(lock => lock.name)).catch(() => []) || [],
+      ]);
+      for (const entry of entries) {
+        if (!dialog.open || dialog.dataset.motion === 'closing' || request !== workspaceListRequest) return;
+        if (entry.key === recoveryKey) continue;
+        const identifier = new URL(entry.key.slice('workspace:'.length)).searchParams.get('hr-workspace') || 'main';
+        if (identifier !== 'main' && !workspaceIdPattern.test(identifier)) continue;
+        const opened = openKeys.includes(entry.key);
+        const canOpen = window.HRDesktop || !opened;
+        const item = textNode(canOpen ? 'a' : 'span', 'workspace-link', entry.name);
+        item.dataset.workspaceId = identifier;
+        if (canOpen) {
+          item.href = workspaceAddress(identifier);
+          item.target = '_blank'; item.rel = 'noopener';
+        }
+        const label = identifier === 'main' ? '主工作区' : '工作区 ' + identifier.slice(0, 6);
+        const state = opened ? (window.HRDesktop ? '已打开，点击切换' : '已在其他标签页打开') : new Date(entry.savedAt).toLocaleString();
+        item.append(textNode('small', 'workspace-entry-meta', label + ' · ' + state));
+        list.append(item);
+      }
+    } catch (_) { /* A fresh workspace is still available without local persistence. */ }
+  }
+
+  function followWorkspace(event) {
+    const link = event.target.closest('a');
+    if (!link) return;
+    if (window.HRDesktop) {
+      event.preventDefault();
+      window.HRDesktop.openWorkspace(link.dataset.workspaceId || null).catch(error => note(error.message, true));
+    }
+    window.HRUI.closeDialog($('workspaces-dialog'));
+  }
+
+  function showEmptyWorkspace() {
+    workspace.classList.remove('has-document');
+    $('welcome-open').append($('open-button'));
+    document.querySelector('.welcome-footer').append($('folder-button'));
+    $('welcome').hidden = false;
+    frame.hidden = true;
+    document.title = 'HTML Review · 本地文档审阅';
+    layout?.refresh();
+  }
+
   async function initialize() {
     setBusy(true);
+    const alreadyOpen = await isolateBrowserWorkspace();
     let initial = null;
     let recovered = null;
     let recoveryError = '';
-    try { initial = JSON.parse($('html-review-data').textContent); }
+    try { if (!workspaceId) initial = JSON.parse($('html-review-data').textContent); }
     catch (_) { note('批注数据不是有效 JSON，无法恢复。', true); }
     try { guideDismissed = Boolean(initial) || localStorage.getItem(guideKey) === 'true'; } catch (_) { guideDismissed = Boolean(initial); }
     try {
@@ -1538,11 +2034,11 @@
     try {
       const sameSource = !initial || initial.source?.sha256 === recovered?.data.source.sha256;
       const currentCopy = !initial || Date.parse(initial.updatedAt) <= Date.parse(recovered?.savedAt || '');
-      if (recovered && resume === recovered.data.source.sha256 && sameSource && currentCopy) await restoreSession(recovered);
+      if (recovered && (workspaceId || continueMainWorkspace || resume === recovered.data.source.sha256) && sameSource && currentCopy) await restoreSession(recovered);
       else {
         restoringSession = true;
         if (initial) await activate(initial);
-        else { $('welcome').hidden = false; frame.hidden = true; }
+        else showEmptyWorkspace();
         restoringSession = false;
         if (recovered && sameSource && currentCopy) {
           cachedSession = recovered;
@@ -1554,6 +2050,7 @@
     } catch (error) { note(error.message || '无法恢复工作区。', true); }
     finally { restoringSession = false; setBusy(false); updateGuide(); }
     if (recoveryError) note(recoveryError, true);
+    else if (alreadyOpen) note('该工作区已经在另一个标签页打开。这里可以打开其他文档。', true);
     // A pending recovery choice must remain intact until the user acts or imports a file.
     if (data && !cachedSession) queueAutosave();
   }
@@ -1586,16 +2083,21 @@
   }
   function prepareHandoff() {
     const counts = {new:0, updated:0, pending:0, completed:0};
-    for (const annotation of data.annotations) ++counts[core.taskState(annotation)];
+    const changes=data.annotations.filter(annotation=>!isDiscussion(annotation));
+    const discussions=discussionCounts(data.annotations);
+    for (const annotation of changes) ++counts[core.taskState(annotation)];
     const categories = [['new','新增'], ['updated','已更新'], ['pending','已回报仍待处理']].filter(([key]) => counts[key]).map(([key,label]) => `${label} ${counts[key]}`);
-    $('handoff-summary').textContent = `待完成 ${data.annotations.length-counts.completed} · 已完成 ${counts.completed}\n` + (categories.join(' · ') || '所有意见已完成，新想法可以继续添加批注。');
+    $('handoff-summary').textContent = [changes.length ? `待完成 ${changes.length-counts.completed} · 已完成 ${counts.completed}` : '',
+      discussions.total ? `讨论待回复 ${discussions.waiting} · 已回复 ${discussions.answered}` : ''].filter(Boolean).join(' · ');
+    $('copy-agent-text').textContent=discussions.total ? '复制任务' : '复制修改任务';
+    if (counts.updated || counts.pending) $('handoff-summary').textContent += '\n' + categories.join(' · ');
     const attention=data.annotations.filter(needsLocationReview).length;
     if(attention)$('handoff-summary').textContent+='\n'+attention+' 条位置需确认，可先返回批注列表查看对照。';
     $('handoff-source').textContent = data.source.name;
-    $('agent-task-help').textContent = isPdf(data) ? '附上这份原始 PDF 和批注 JSON。工具只做预览和批注，保留页面位置与原文。' : isDocx(data) ? '附上这份原始 DOCX（Word 文件），不需要另存 HTML。工具只做预览和批注。' : '附上原始 HTML；若有本地图片、样式或脚本，请一起提供。';
+    $('agent-task-help').textContent = isPptx(data) ? '将任务和原始 PPTX 一起交给处理者。' : isPdf(data) ? '将任务粘贴到对话，并附上原始 PDF。' : isDocx(data) ? '将任务粘贴到对话，并附上原始 DOCX。' : '将任务粘贴到对话，附上原始 HTML 及其本地资源。';
     $('agent-task-text').value = core.createAgentTask(data);
     $('task-details').open = false;
-    $('copy-agent-status').textContent = '复制后，粘贴到你使用的 agent 对话中。';
+    handoffStatus('');
     $('handoff-reload').disabled = busy || !data; $('handoff-export-package').disabled=busy || draftDirty();
   }
   function openHandoff() {
@@ -1607,7 +2109,7 @@
     const {status, items:results, total} = documentSearch;
     const searching = Boolean(query) && status === 'loading';
     $('document-search-clear').hidden = !$('document-search').value;
-    $('pdf-cancel-search').hidden = !searching || !isPdf(data);
+    $('pdf-cancel-search').hidden = !searching || !(isPdf(data) || isPptx(data));
     $('document-search-retry').hidden = !query || !['cancelled','error'].includes(status);
     $('document-outline').hidden = Boolean(query);
     $('document-search-results').hidden = !query;
@@ -1632,7 +2134,7 @@
       button.addEventListener('click', () => {
         layout.reading();
         send('navigate-document', {kind:query ? 'search' : 'outline', index:item.index, query, id:item.id, start:item.start,end:item.end});
-        $('document-nav-dialog').addEventListener('close',()=>{(isPdf(data) ? pdfPreview : frame).focus({preventScroll:true});},{once:true});
+        $('document-nav-dialog').addEventListener('close',()=>{activePreview().focus({preventScroll:true});},{once:true});
         window.HRUI.closeDialog($('document-nav-dialog'));
       });
       list.append(button);
@@ -1641,7 +2143,7 @@
   }
   function searchDocument() {
     clearTimeout(searchTimer);
-    if(isPdf(data)) send('cancel-search');
+    if(isPdf(data) || isPptx(data)) send('cancel-search');
     if(documentSearch.status==='loading') { $('pdf-cancel-operation').hidden=true; $('pdf-operation-status').textContent=''; }
     const query=$('document-search').value.trim();
     documentSearch={query,status:query ? 'loading' : 'idle',items:[],total:0};
@@ -1657,17 +2159,10 @@
     renderDocumentNavigation(); window.HRUI.openDialog($('document-nav-dialog'));
     $('document-search').focus(); $('document-search').select();
   }
-  async function copyAgentTask() {
-    if (!data || !data.annotations.length || busy) return;
-    if (draftDirty()) { note('编辑框中有未保存的意见，请先保存或取消编辑，再复制任务。', true); return; }
-    prepareHandoff();
-    const stamp=workflowStamp();
-    try {
-      await navigator.clipboard.writeText($('agent-task-text').value); note(isPdf(data) ? '修改任务已复制，请连同原始 PDF 交给 agent。' : isDocx(data) ? '修改任务已复制，请连同原始 DOCX 交给 agent。' : '修改任务已复制，请连同原 HTML 和资源交给 agent。');
-      const help = textNode('button', 'text-button', '查看交接步骤'); help.type = 'button'; help.addEventListener('click', openHandoff); $('status').append(' ', help);
-      rememberHandoff(stamp);
-    }
-    catch (_) { $('task-details').open = true; $('copy-agent-status').textContent = '请选中下方任务，按 Ctrl / ⌘ + C 复制。'; window.HRUI.openDialog($('agent-task-dialog')); $('agent-task-text').focus(); $('agent-task-text').select(); }
+  function handoffStatus(message, error = false) {
+    const feedback = $('copy-agent-status');
+    feedback.textContent = message;
+    feedback.classList.toggle('error', error);
   }
   function cancelEditor() {
     if (!draftDirty() || confirm('确定放弃编辑框中尚未保存的修改吗？')) { clearEditor(); setMode('browse'); renderAnnotations(); }
@@ -1682,6 +2177,12 @@
     if (action==='escape' && layout.closeMobile())return;
     if (action === 'help') { window.HRUI.openSettings('shortcuts'); return; }
     if (action === 'open') { openHTML(); return; }
+    if (action === 'open-workspace' && window.HRDesktop) {
+      window.HRDesktop.openWorkspace(null).catch(error => note(error.message, true));
+      return;
+    }
+    if (action === 'open-path' && window.HRDesktop) { openHTML(false, true); return; }
+    if (action === 'folder') { openDirectory(); return; }
     if (action === 'download') { if (data) run(download); return; }
     if (action === 'undo' || action === 'redo') { reverseChange(action === 'redo'); return; }
     if (!data) return;
@@ -1690,13 +2191,13 @@
       if (pendingTarget && pendingTarget.scope !== 'whole-document') clearTarget();
       else if (editingId || $('comment-input').value) cancelEditor();
       else setMode('browse');
-    } else if (['browse', 'text', 'element', 'page', 'whole'].includes(action)) { if(['text','element','page'].includes(action) && !(action==='page' && isDocx(data)))layout.selecting();setMode(action); }
+    } else if (!draftFollowUp && ['browse', 'text', 'element', 'page', 'whole'].includes(action)) { if(['text','element','page'].includes(action) && !(action==='page' && isDocx(data)))layout.selecting();setMode(action); }
   }
   async function droppedFiles(files) {
     $('drop-overlay').hidden = true;
     await bootPromise;
     if (busy) return;
-    if (files.length !== 1 || !/\.(html?|xhtml|docx|pdf|json)$/i.test(files[0]?.name || '')) { note('请一次拖入一个 HTML、DOCX、PDF 或轻量批注 JSON；HTML 资源请使用「导入文件夹」。', true); return; }
+    if (files.length !== 1 || !/\.(html?|xhtml|docx|pptx|pdf|json)$/i.test(files[0]?.name || '')) { note('请一次拖入一个 HTML、DOCX、PPTX、PDF 或轻量批注 JSON；HTML 资源请使用「导入文件夹」。', true); return; }
     if (!confirmDiscard()) return;
     await run(() => importSelectedFile(files[0]));
   }
@@ -1722,7 +2223,7 @@
 
   function handlePreviewMessage(message) {
     if(!message || !data) return;
-    if(message.event==='review-candidates'){receiveLocationCandidates(message);return;}
+    if(message.event==='review-candidates'){if (!promotion.receive(message,channel)) receiveLocationCandidates(message);return;}
     if(isPdf(data) && message.event==='pdf-search-position'){const total=Number(message.total)||0;$('pdf-search-bar').hidden=!total;$('pdf-search-position').textContent=`“${$('document-search').value}” · ${Number(message.current)||0} / ${total}`;return;}
     if(isPdf(data) && message.event==='scan-text-guidance'){$('pdf-scan-guide').hidden=false;$('pdf-scan-message').textContent=String(message.message || '此页没有可选文字，使用区域框选。').slice(0,250);return;}
 
@@ -1741,7 +2242,7 @@
     } else if (message.event === 'shortcut') { if (typeof message.action === 'string') shortcut(message.action); }
     else if (message.event === 'file-drag') $('drop-overlay').hidden = false;
     else if (message.event === 'dropped-files') { if (Array.isArray(message.files) && message.files.every(file => file instanceof File)) droppedFiles(message.files); }
-    else if (message.event === 'ready') { previewReady = true; (isPdf(data) ? pdfPreview : frame).setAttribute('aria-busy','false'); send('set-mode', {mode}); updateEditor(false); startLocationReview(); }
+    else if (message.event === 'ready') { previewReady = true; activePreview().setAttribute('aria-busy','false'); send('set-mode', {mode}); updateEditor(false); startLocationReview(); }
     else if (message.event === 'targets-checked') {
       if (!locationRequest || message.requestId !== locationRequest.id || !Array.isArray(message.items) || message.items.length !== locationRequest.items.length) return;
       const expected = new Map(locationRequest.items.map(item => [item.id,item]));
@@ -1774,7 +2275,7 @@
     }
     else if (message.event === 'target-cleared' && ((message.kind === 'text' && mode === 'text' && pendingTarget?.kind === 'text') || (isPdf(data) && message.kind==='region' && mode==='element' && pendingTarget?.kind==='region'))) clearTarget();
     else if (message.event === 'target') {
-      if (!['text', 'element', 'page'].includes(mode)) return;
+      if (!['text', 'element', 'page','region'].includes(mode)) return;
       try {
         const serialized = JSON.stringify(message.target);
         if (!serialized || serialized.length > 250000) throw new Error('选中范围过大，请缩小范围。');
@@ -1782,7 +2283,7 @@
         if (!target || target.kind !== (isPdf(data) && mode === 'element' ? 'region' : mode) || typeof target.selector !== 'string' || target.selector.length > 4096) return;
         core.validateTarget(target, target.kind);
         if(Number.isSafeInteger(message.selectionSerial) && message.selectionSerial>=0)latestSelectionSerial=message.selectionSerial;
-        workflowDetailsOpen=false;layout.reveal();setTarget(target); note(editingId ? '新位置已选中，点击「更新批注」保存；原位置会保留作记录。' : '目标已选中，请填写修改意见。',false,{duration:3500});
+        workflowDetailsOpen=false;layout.reveal();setTarget(target); note(editingId ? '已选中新位置。' : '已选中批注目标。');
       } catch (error) { note(error.message, true); }
     } else if (message.event === 'located') {
       const request = manualLocationRequests.get(message.requestId);
@@ -1795,7 +2296,7 @@
       renderAnnotations(); note(description, ['missing', 'ambiguous'].includes(message.status));
     } else if (message.event === 'warning' && typeof message.message === 'string') note(message.message.slice(0, 1500), true);
   }
-  window.addEventListener('message', event => { const message=event.data; if(!isPdf(data) && event.source===frame.contentWindow && message?.hr===true && message.channel===channel) handlePreviewMessage(message); });
+  window.addEventListener('message', event => { const message=event.data; if(!isPdf(data) && !isPptx(data) && event.source===frame.contentWindow && message?.hr===true && message.channel===channel) handlePreviewMessage(message); });
   $('cancel-conversion').addEventListener('click',()=>{ if (!cancelPicker()) adapters.cancel(); });
   $('pdf-thumbnail-toggle').addEventListener('click',()=>{const visible=$('pdf-thumbnail-toggle').getAttribute('aria-expanded')!=='true';$('pdf-thumbnail-toggle').setAttribute('aria-expanded',String(visible));send('set-thumbnails',{visible});});
   $('pdf-search-edit').addEventListener('click',openDocumentNavigation);
@@ -1806,16 +2307,44 @@
   $('confirm-location').addEventListener('click',confirmLocation);$('confirm-preview-location').addEventListener('click',confirmLocation);
   $('result-review-start').addEventListener('click',()=>startResultReview());
   $('result-review-reload').addEventListener('click',reloadSource);
-  $('workflow-primary').addEventListener('click',()=>{if(busy || !data)return;const action=$('workflow-primary').dataset.action;if(action==='handoff')openHandoff();else if(action==='save')saveAnnotation();else {layout?.reveal(); setComposerOpen(true); $('comment-input').focus({preventScroll:true}); $('editor-title').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth'});}});
+  $('workflow-primary').addEventListener('click',()=>{if(busy || !data)return;const action=$('workflow-primary').dataset.action;if(action==='handoff')openHandoff();else if(action==='replies')showDiscussionReplies();else if(action==='save')saveAnnotation();else {layout?.reveal(); setComposerOpen(true); $('comment-input').focus({preventScroll:true}); $('editor-title').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth'});}});
+  $('workflow-discussions').addEventListener('click',showDiscussionReplies);
+  $('return-discussions').addEventListener('click',showDiscussionReplies);
   $('workflow-return').addEventListener('click',openReturnSteps);
   $('handoff-show-return').addEventListener('click',openReturnSteps);
+  $('return-confirm-results').addEventListener('click',confirmReturnedResults);
+  $('workflow-confirm-results').addEventListener('click',confirmReturnedResults);
   $('return-review').addEventListener('click',()=>{if($('return-review').disabled)return;window.HRUI.closeDialog($('return-dialog'));startResultReview();});
   $('review-previous').addEventListener('click',()=>moveResultReview(-1));
   $('review-next').addEventListener('click',()=>moveResultReview(1));
-  $('review-current-document').addEventListener('click',()=>{if(inspectionAnnotation()){layout.reading();window.HRUI.closeDialog($('location-dialog'));$('location-preview-bar').hidden=false;$('location-preview-label').textContent='正在核对当前文档。返回对照后可以继续下一条。';$('confirm-preview-location').hidden=true;}});
+  $('review-current-document').addEventListener('click',()=>{
+    const annotation=inspectionAnnotation();
+    if(!annotation)return;
+    if((annotation.kind==='text' || locationInspection.reportedDeletion) && locationInspection.readOnly && workflow.needsDocument) {
+      window.HRUI.closeDialog($('location-dialog'));reloadSource();return;
+    }
+    if(locationInspection.selected>=0) {previewLocation(locationInspection.selected);return;}
+    if(locationInspection.previewOnly) {
+      layout.reading();window.HRUI.closeDialog($('location-dialog'));
+      $('location-preview-label').textContent=locationInspection.previewOnly.label;
+      $('location-preview-bar').hidden=false;$('confirm-preview-location').hidden=true;
+      send('preview-candidate',{target:locationInspection.previewOnly.target});return;
+    }
+    layout.reading();window.HRUI.closeDialog($('location-dialog'));send('clear-focus');
+    $('location-preview-bar').hidden=false;
+    $('location-preview-label').textContent='查看当前文档';
+    $('confirm-preview-location').hidden=true;
+  });
   $('return-location-comparison').addEventListener('click',()=>{if(inspectionAnnotation())window.HRUI.openDialog($('location-dialog'));});
   $('reselect-location').addEventListener('click',()=>{const annotation=inspectionAnnotation();window.HRUI.closeDialog($('location-dialog'));$('location-preview-bar').hidden=true;locationInspection=null;if(annotation)reselect(annotation);});
-  $('handoff-export-package').addEventListener('click',()=>run(async()=>{if(!data || draftDirty())return;const result=await window.HRHandoff.create(data);downloadBlob(result.blob,result.filename);rememberHandoff();$('copy-agent-status').textContent='交接包已下载。将 ZIP 附给 agent，让它读取包内任务说明。';}));
+  $('handoff-export-package').addEventListener('click', () => run(async () => {
+    if (!data || draftDirty()) return;
+    handoffStatus('正在准备交接包…');
+    const result = await window.HRHandoff.create(data);
+    await downloadBlob(result.blob, result.filename);
+    rememberHandoff();
+    handoffStatus('交接包已下载。');
+  }, handoffStatus));
   $('backup-menu').querySelector('summary').addEventListener('click',event=>{event.preventDefault();if(!$('backup-menu').open && $('export-format').value==='annotations'){$('export-format').value='html';updateExportFormat();}window.HRUI.toggleBackup();});
   document.addEventListener('click',event=>{if(!$('backup-menu').contains(event.target) && !event.target.closest('.select-popover'))window.HRUI.closeBackup();});
   $('pdf-prev-page').addEventListener('click',()=>window.HRPdf.goToPage(Math.max(1,Number($('pdf-page-number').value)-1)));
@@ -1827,7 +2356,8 @@
   $('pair-compatible').addEventListener('click',()=>openCompatible());
   $('cancel-pair').addEventListener('click',()=>{pendingLight=null;$('pair-source').hidden=true;note('已取消恢复，当前工作区已保留。');});
   $('open-button').addEventListener('click', () => openHTML());
-  $('welcome-open').addEventListener('click', () => openHTML());
+  $('workspaces-button').addEventListener('click', openWorkspaces);
+  $('workspaces-dialog').addEventListener('click', followWorkspace);
   $('handoff-button').addEventListener('click', openHandoff);
   $('document-nav-button').addEventListener('click',openDocumentNavigation);
   $('pdf-cancel-search').addEventListener('click',cancelDocumentSearch);
@@ -1848,7 +2378,7 @@
   });
   $('handoff-import-results').addEventListener('click', () => { window.HRUI.closeDialog($('return-dialog')); $('results-input').click(); });
   $('handoff-reload').addEventListener('click', () => { window.HRUI.closeDialog($('return-dialog')); reloadSource(); });
-  $('handoff-export-json').addEventListener('click', () => run(() => download('annotations')));
+  $('handoff-export-json').addEventListener('click', () => run(() => download('annotations', handoffStatus), handoffStatus));
   $('review-attention').addEventListener('click', () => { layout.reviewing();$('annotation-filter').value = 'attention'; window.HRUI.syncSelect('annotation-filter'); renderAnnotations(); $('annotation-list').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'}); });
   $('review-retry').addEventListener('click', startLocationReview);
   $('review-dismiss').addEventListener('click', () => { if (locationReview) locationReview.dismissed = true; renderLocationReview(); });
@@ -1891,16 +2421,20 @@
     setMode(button.dataset.mode);
     if(button.dataset.mode!=='browse')layout.selecting();
   });
+  $('comment-input').addEventListener('focus', () => window.HRUI.closeBackup(true));
   $('comment-input').addEventListener('input', () => { autosavePaused = false; updateEditor(); });
+  for (const button of document.querySelectorAll('[data-intent]')) button.addEventListener('click', () => {
+    if (!data || busy || editingId || draftDiscussionSource) return;
+    draftIntent = button.dataset.intent;
+    autosavePaused = false;
+    updateEditor();
+  });
   $('save-button').addEventListener('click', saveAnnotation);
   $('cancel-edit').addEventListener('click', cancelEditor);
+  $('cycle-target').addEventListener('click',()=>send('cycle-target'));
   $('parent-target').addEventListener('click', () => send('parent-target'));
   $('clear-target').addEventListener('click', clearTarget);
-  $('export-format').addEventListener('change', () => {
-    updateExportFormat();
-    if ($('export-format').value === 'annotations') note(isPdf(data) ? '轻量批注需与原始 PDF 一起保留、交给 agent；选择相同版本原文件可恢复批注。' : isDocx(data) ? '轻量批注不含原文件快照，请将 JSON 与原始 DOCX 一起保留、交给 agent；原文件匹配后可恢复批注。' : '轻量批注不包含原文件快照或编辑界面，请与原始 HTML 和相关资源一起保留、交给 agent。');
-    else if ($('export-format').value === 'gzip') note('压缩副本保留完整快照和批注，解压后可继续编辑。');
-  });
+  $('export-format').addEventListener('change', updateExportFormat);
   $('download-button').addEventListener('click', () => run(download));
   $('reload-preview').addEventListener('click', reloadSource);
   $('page-select').addEventListener('change', event => { if (mode === 'page' && event.target.value) send('select-page', {index: Number(event.target.value)}); });
@@ -1917,6 +2451,7 @@
     else if (button.dataset.action === 'review-location') {resultReviewQueue=null;inspectLocation(annotation);}
     else if (button.dataset.action === 'locate') selectAnnotation(annotation);
     else if (button.dataset.action === 'edit') edit(annotation);
+    else if (button.dataset.action === 'follow-up') edit(annotation, true);
     else if (button.dataset.action === 'reselect') reselect(annotation);
     else if (button.dataset.action === 'status') { try { toggleStatus(annotation); } catch (error) { note(error.message, true); } }
     else if (button.dataset.action === 'delete') {
@@ -1959,8 +2494,8 @@
   });
   $('copy-agent-text').addEventListener('click', async () => {
     const stamp=workflowStamp();
-    try { await navigator.clipboard.writeText($('agent-task-text').value); $('copy-agent-status').textContent = '已复制。请附上原文档，再粘贴到 agent 对话中。'; rememberHandoff(stamp); }
-    catch (_) { $('task-details').open = true; $('agent-task-text').focus(); $('agent-task-text').select(); $('copy-agent-status').textContent = '已选中，请按 Ctrl / ⌘ + C 复制。'; }
+    try { await navigator.clipboard.writeText($('agent-task-text').value); handoffStatus('已复制任务。'); rememberHandoff(stamp); }
+    catch (_) { $('task-details').open = true; $('agent-task-text').focus(); $('agent-task-text').select(); handoffStatus('已选中，请按 Ctrl / ⌘ + C 复制。', true); }
   });
   document.addEventListener('pointerdown',event=>{if($('result-review').dataset.expanded==='true' && !event.target.closest('#result-review,dialog')){workflowDetailsOpen=false;updateGuide();}});
   window.addEventListener('blur',()=>{if(document.activeElement===frame && $('result-review').dataset.expanded==='true'){workflowDetailsOpen=false;updateGuide();}});
@@ -2000,11 +2535,34 @@
   restoreSidebarPosition(); updateExportFormat(); resetFolder(); clearEditor(); setMode('browse'); applyWidth();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.removeAttribute('open');
   bootPromise = initialize();
+  if (window.HRDesktop) {
+    const pathButton = textNode('button', 'text-button', '通过路径打开');
+    pathButton.type = 'button';
+    pathButton.dataset.uiTransient = '';
+    pathButton.addEventListener('click', () => openHTML(false, true));
+    document.querySelector('.welcome-shortcut').append(pathButton);
+    let opens = bootPromise;
+    window.HRDesktop.onOpen(descriptor => {
+      opens = opens.then(async () => {
+        while (busy) await new Promise(resolve => setTimeout(resolve, 100));
+        if (!confirmDiscard()) return;
+        const handle = local.nativeHandle(descriptor);
+        if (handle) await run(async () => importSelectedFile(await handle.getFile(), handle));
+      }).catch(error => note(error.message, true));
+    });
+    window.HRDesktop.onAction(action => bootPromise.then(() => {
+      const editable = document.activeElement?.matches('input, textarea, [contenteditable="true"]');
+      if (editable && ['undo', 'redo'].includes(action)) window.HRDesktop.edit(action);
+      else shortcut(action);
+    }));
+    bootPromise.then(() => window.HRDesktop.ready(Boolean(data || pendingLight || cachedSession)));
+  }
   // A trial link opens the example once; existing work and pending recovery take priority.
   bootPromise.then(async () => {
+    if (workspaceId) return;
     const pending=document.getElementById('html-review-pending-annotations');
     if(pending?.textContent && pending.textContent.trim()!=='null') {
-      try {const imported=JSON.parse(pending.textContent);await core.validateAnnotationExport(imported);pendingLight=imported;$('pair-source').hidden=false;note('请选配套原始 DOCX 或 PDF 恢复轻量批注。');}catch(error){note(error.message,true);}
+      try {const imported=JSON.parse(pending.textContent);await core.validateAnnotationExport(imported);pendingLight=imported;$('pair-source').hidden=false;note('请选配套原始 DOCX、PPTX 或 PDF 恢复轻量批注。');}catch(error){note(error.message,true);}
     }
     if (new URL(location.href).searchParams.get('demo') === '1' && !data && !cachedSession) return run(openExample);
   });
