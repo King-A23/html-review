@@ -28,7 +28,7 @@ test('release downloads preserve the standalone app, use a curated bundle and ma
     assert.equal(archive.binMode, 0o755, 'ZIP retains the executable CLI mode for Unix archive tools');
     for (const name of ['LICENSE','index.html','docs/QUICKSTART.md','scripts/update_review.py','examples/demo.review.html',
       'tests/docx_inspect_test.py','tests/roundtrip-fixture.py','tests/roundtrip-verify.py', 'tests/pdf-requirements.txt',
-      'examples/presentations/review.pptx','examples/presentations/returned.pptx','scripts/pptx-bundle.mjs','src/art/atelier-print.webp',
+      'tests/desktop-files.test.cjs','examples/presentations/review.pptx','examples/presentations/returned.pptx','scripts/pptx-bundle.mjs','src/art/atelier-print.webp',
       'examples/documents/review.docx','examples/documents/review.pdf','examples/documents/docx.review.json','examples/documents/pdf.review.json',
       'docs/docx-preview.png','docs/pdf-preview.png','docs/media/documents-demo.mp4','docs/media/documents-demo.gif',
       'scripts/verify_release.mjs','docs/RELEASE_PROCESS.md','docs/RELEASE_VALIDATION.md','docs/DOCX_DEVELOPMENT.md','docs/PDF_DEVELOPMENT.md']) assert(archive.names.includes(`html-review/${name}`), name);
