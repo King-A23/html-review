@@ -32,10 +32,17 @@ try {
     await scope.locator('#workspaces-button').click();
     await dialog(scope).waitFor();
   };
+  const closeWorkspace = async (tab, observer) => {
+    const lockName = 'workspace:' + tab.url();
+    await tab.close();
+    // Chromium may announce the closed tab before releasing its workspace lock.
+    await observer.waitForFunction(async name => {
+      const locks = await navigator.locks.query();
+      return !locks.held.some(lock => lock.name === name);
+    }, lockName);
+  };
   const newTab = async (scope, link) => {
-    const opened = context.waitForEvent('page');
-    await link(scope).click();
-    const next = await opened;
+    const [next] = await Promise.all([context.waitForEvent('page'), link(scope).click()]);
     await next.waitForLoadState();
     await next.waitForFunction(() => !document.querySelector('#open-button').disabled);
     await scope.locator('#workspaces-dialog').waitFor({state:'hidden'});
@@ -76,7 +83,7 @@ try {
   await page.locator('#workspaces-dialog').waitFor({state:'hidden'});
 
   const secondaryUrl = second.url();
-  await second.close();
+  await closeWorkspace(second, page);
   await openMulti(page);
   const recovered = await newTab(page, scope => scope.locator('#saved-workspaces a').filter({hasText:'同名报告.html'}));
   assert.equal(recovered.url(), secondaryUrl);
@@ -102,7 +109,7 @@ try {
   assert.equal(await fromCopy.locator('#pair-source').isVisible(), false);
   assert.equal(await fromCopy.locator('#reload-preview').isDisabled(), true);
   assert.equal(await fromCopy.evaluate(() => HRSession.load('workspace:' + location.href)), null);
-  await page.close();
+  await closeWorkspace(page, recovered);
   await openMulti(recovered);
   const primary = await newTab(recovered, scope => scope.locator('#saved-workspaces a[data-workspace-id=main]'));
   await getDocument(primary,'甲').waitFor();
