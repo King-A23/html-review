@@ -1,4 +1,4 @@
-param([string]$Installer)
+param([string]$Installer, [switch]$Interactive)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -69,6 +69,7 @@ try {
     $env:HTML_REVIEW_PACKAGED_PATH = $executable
     npm run test:desktop:packaged
     if ($LASTEXITCODE -ne 0) { throw 'Installed executable smoke failed.' }
+    if ($Interactive) { & (Join-Path $PSScriptRoot 'desktop-interactive.smoke.ps1') $executable }
 }
 finally {
     $env:HTML_REVIEW_PACKAGED_PATH = $oldPackagedPath

@@ -13,10 +13,9 @@ const executablePath = process.env.HTML_REVIEW_PACKAGED_PATH || path.join(root, 
   : 'mac-arm64/HTML Review.app/Contents/MacOS/HTML Review');
 const profileArgument = '--user-data-dir=' + temporary;
 const waitSaved = page => page.locator('#autosave-state').filter({hasText: '本机已保存'}).waitFor();
-const menuClick = (application, menu, label, url = null) => application.evaluate(({Menu, BrowserWindow}, {menu, label, url}) => {
-  const target = BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === url);
-  Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(undefined, target);
-}, {menu, label, url});
+const menuClick = (application, menu, label) => application.evaluate(({Menu}, {menu, label}) => {
+  Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click();
+}, {menu, label});
 const launch = args => electron.launch({executablePath, args: [profileArgument, ...args], cwd: temporary,
   env: {...process.env, HTML_REVIEW_DESKTOP_TEST: '1'}});
 async function openWindow(application, filename) {
@@ -95,7 +94,7 @@ try {
     await fs.copyFile(path.join(root, 'examples/documents/review.pdf'), pdf);
     const word = await openWindow(application, docx);
     await word.frameLocator('#preview-frame').locator('body').waitFor();
-    await word.locator('#document-type').filter({hasText: 'DOCX'}).waitFor();
+    await word.locator('#document-type').filter({hasText: 'WORD'}).waitFor();
     const pdfPage = await openWindow(application, pdf);
     await pdfPage.locator('#pdf-preview canvas').first().waitFor();
 
@@ -107,7 +106,8 @@ try {
     await application.evaluate(({dialog}, filename) => {
       dialog.showSaveDialog = async () => ({canceled: false, filePath: filename});
     }, copy);
-    await menuClick(application, '文件', '保存副本…', word.url());
+    await ensureBackup(word);
+    await word.locator('#download-button').click();
     await word.locator('#status').filter({hasText: '已生成下载副本'}).waitFor({state: 'attached'});
     assert.match(await fs.readFile(copy, 'utf8'), /Windows 打包版批注/);
     await application.evaluate(({dialog}, filename) => {
