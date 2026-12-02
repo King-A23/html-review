@@ -5,7 +5,7 @@ import {promisify} from 'node:util';
 export const windows = process.platform === 'win32';
 const run = promisify(execFile);
 
-export async function openFromSystem(application, filenames, {profile, source, cwd} = {}) {
+export async function openFromSystem(application, filenames, {profile, source, cwd, timeout = 30000} = {}) {
   if (!windows) {
     return application.evaluate(({app}, paths) => {
       for (const file of paths) app.emit('open-file', {preventDefault() {}}, file);
@@ -19,5 +19,5 @@ export async function openFromSystem(application, filenames, {profile, source, c
     ...(source ? [source] : []),
     '--user-data-dir=' + profile,
     ...relative
-  ], {cwd, timeout: 30000, windowsHide: true});
+  ], {cwd, timeout, windowsHide: true});
 }

@@ -68,7 +68,7 @@ Try the [DOCX](examples/documents/review.docx), [PDF](examples/documents/review.
 
 HTML examples: [standalone page](examples/demo.html) · [existing pages](examples/pages.html) · [local resources](examples/with-assets/index.html) · [editable review copy](examples/demo.review.html)
 
-Download the standalone browser app, the offline ZIP with examples and handoff scripts, or the Apple Silicon DMG. The desktop beta supports opening from Finder, native save dialogs, and workspace recovery. The installer has no Developer ID signature or Apple notarization. [v0.3.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
+The Apple Silicon DMG supports opening from Finder, native save dialogs, and workspace recovery. The macOS installer has no Developer ID signature or Apple notarization. [v0.3.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
 
 The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.3.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [Windows setup and build instructions](docs/WINDOWS.md)
 

@@ -1,4 +1,19 @@
-# 首版实际验证记录
+# 验证记录
+
+## 2026-12-02 · Windows 桌面版 v0.3.0
+
+在 Apple Silicon Mac 的 UTM 虚拟机上运行 Windows 11 Pro 25H2（ARM64，build 26200.9457）。构建与应用均使用 x64，Node.js 22.13.1、Python 3.13.11、Electron 44.7.0。安装包来自 [63ad1c9](https://github.com/King-A23/html-review/commit/63ad1c90bc243d22c7d5e528201c0100890829f5)。
+
+| 检查 | 结果 |
+| --- | --- |
+| Windows 生成检查与单元测试 | `npm run check` 通过。安装 PDF 测试依赖后以 `PDF_FIXTURE_REQUIRED=1` 运行 `npm test`，112 项通过，1 项仅适用于 POSIX 的 CLI 符号链接用例跳过。 |
+| Windows 桌面与多文档 | `npm run test:desktop` 和 `npm run test:multi-document` 通过。覆盖原生打开与保存接口、取消、批注持久化、同名文档独立草稿、重启恢复和单实例批量打开。 |
+| Windows x64 打包 | `npm run desktop:dist:win` 和 `npm run test:desktop:packaged` 通过。打包程序打开 HTML、DOCX、PPTX、PDF 和批注 JSON，覆盖中文、空格、引号路径和次实例相对路径。 |
+| 文件授权 | Windows 单测验证盘符大小写、目录边界和写入失败回滚。额外以真实 NTFS 文件锁阻止授权清单替换，确认旧清单可读，释放锁后写入成功，重载后新旧授权均可用。 |
+| macOS 回归 | macOS 26.5.2 arm64、Node.js 24.16.0，生成检查、113 项单元测试、桌面集成、多文档和打包后的 .app 冒烟通过。 |
+| 原生 x64 CI | windows-latest 使用 Node.js 24，通过桌面集成、多文档、NSIS 构建、安装前后打包冒烟、七种文件关联和卸载清理。[Windows CI](https://github.com/King-A23/html-review/actions/runs/46835464270/job/143302813438) |
+
+浏览器 HTML、ZIP 和 SHA256SUMS.txt 从 v0.3.0 冻结标签重建后与线上资产逐字节匹配，macOS DMG 下载摘要与 GitHub 记录相符。[安装包大小及校验值](docs/releases/v0.3.0.md)
 
 最新 DOCX / PDF 候选的实际验收见 [v0.2.0 发布候选验收](docs/RELEASE_VALIDATION.md)。以下保留首版历史记录，不代表新版本或当前官网状态。
 

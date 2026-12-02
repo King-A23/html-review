@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {openFromSystem, windows} from './desktop-test-support.mjs';
 import {ensureBackup} from './backup-ui.mjs';
@@ -12,18 +13,41 @@ const executablePath = process.env.HTML_REVIEW_PACKAGED_PATH || path.join(root, 
   ? 'win-unpacked/HTML Review.exe'
   : 'mac-arm64/HTML Review.app/Contents/MacOS/HTML Review');
 const profileArgument = '--user-data-dir=' + temporary;
+const windowsOnArm = windows && [process.env.PROCESSOR_ARCHITEW6432, process.env.PROCESSOR_ARCHITECTURE]
+  .some(architecture => architecture?.toUpperCase() === 'ARM64');
+const windowTimeout = windowsOnArm ? 90000 : 30000;
 const waitSaved = page => page.locator('#autosave-state').filter({hasText: '本机已保存'}).waitFor();
 const menuClick = (application, menu, label) => application.evaluate(({Menu}, {menu, label}) => {
   Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click();
 }, {menu, label});
-const launch = args => electron.launch({executablePath, args: [profileArgument, ...args], cwd: temporary,
+const launch = args => electron.launch({executablePath, args: [profileArgument, ...args], cwd: temporary, timeout: windowTimeout,
   env: {...process.env, HTML_REVIEW_DESKTOP_TEST: '1'}});
 async function openWindow(application, filename) {
-  const [opened] = await Promise.all([
-    application.waitForEvent('window', {timeout: 30000}),
-    openFromSystem(application, [filename], {profile: temporary, cwd: temporary})
-  ]);
-  return opened;
+  let processState = 'running';
+  try {
+    const [opened] = await Promise.all([
+      application.waitForEvent('window', {timeout: windowTimeout}),
+      openFromSystem(application, [filename], {profile: temporary, cwd: temporary, timeout: windowTimeout}).then(() => {
+        processState = windows ? 'exited successfully' : 'open event emitted';
+      })
+    ]);
+    opened.setDefaultTimeout(windowTimeout);
+    return opened;
+  } catch (error) {
+    console.error('Packaged document open failed:', {filename, executablePath, processState, windowTimeout});
+    const snapshot = await Promise.race([
+      application.evaluate(({app, BrowserWindow}) => ({
+        profile: app.getPath('userData'),
+        systemOpenEvents: globalThis.packagedSmokeOpenEvents,
+        windows: BrowserWindow.getAllWindows().map(window => ({
+          id: window.id, visible: window.isVisible(), title: window.getTitle(), url: window.webContents.getURL()
+        }))
+      })).catch(snapshotError => snapshotError.message),
+      delay(5000, 'Electron did not respond to the snapshot request', {ref: false})
+    ]);
+    console.error('Packaged document open snapshot:', JSON.stringify(snapshot));
+    throw error;
+  }
 }
 let application;
 try {
@@ -31,7 +55,15 @@ try {
   await fs.copyFile(path.join(root, 'examples/demo.html'), startup);
   application = await launch(windows ? ['--log-file=ignored.html', path.basename(startup)] : [startup]);
   const page = await application.firstWindow();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(windowsOnArm ? windowTimeout : 15000);
+  if (windows) {
+    await application.evaluate(({app}) => {
+      const events = globalThis.packagedSmokeOpenEvents = [];
+      app.prependListener('second-instance', (_event, argv, workingDirectory, data) => {
+        events.push({argv, workingDirectory, data});
+      });
+    });
+  }
   page.on('dialog', dialog => {void dialog.dismiss().catch(() => {});});
   const state = await application.evaluate(({app, BrowserWindow}) => ({
     packaged: app.isPackaged,
