@@ -19,8 +19,10 @@ const menuClick = (application, menu, label) => application.evaluate(({Menu}, {m
 const launch = args => electron.launch({executablePath, args: [profileArgument, ...args], cwd: temporary,
   env: {...process.env, HTML_REVIEW_DESKTOP_TEST: '1'}});
 async function openWindow(application, filename) {
-  const opened = application.waitForEvent('window', {timeout: 30000});
-  await openFromSystem(application, [filename], {profile: temporary, cwd: temporary});
+  const [opened] = await Promise.all([
+    application.waitForEvent('window', {timeout: 30000}),
+    openFromSystem(application, [filename], {profile: temporary, cwd: temporary})
+  ]);
   return opened;
 }
 let application;

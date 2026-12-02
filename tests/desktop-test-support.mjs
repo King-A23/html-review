@@ -5,16 +5,17 @@ import {promisify} from 'node:util';
 export const windows = process.platform === 'win32';
 const run = promisify(execFile);
 
-export function openFromSystem(application, filenames, {profile, source, cwd} = {}) {
+export async function openFromSystem(application, filenames, {profile, source, cwd} = {}) {
   if (!windows) {
     return application.evaluate(({app}, paths) => {
       for (const file of paths) app.emit('open-file', {preventDefault() {}}, file);
     }, filenames);
   }
-  // Start the real second process to exercise Windows argument quoting and the
-  // working directory that Electron forwards over its single-instance lock.
+  // Playwright starts Electron through cmd.exe on Windows. Ask the running
+  // Electron process for its executable before launching the second instance.
+  const executable = await application.evaluate(() => process.execPath);
   const relative = cwd ? filenames.map(filename => path.relative(cwd, filename)) : filenames;
-  return run(application.process().spawnfile, [
+  return run(executable, [
     ...(source ? [source] : []),
     '--user-data-dir=' + profile,
     ...relative

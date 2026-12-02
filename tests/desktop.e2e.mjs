@@ -105,9 +105,10 @@ try {
   }));
   // System opens use a trusted renderer without replacing the active workspace.
   const systemOpen = async filename => {
-    const opened = application.waitForEvent('window');
-    await openFromSystem(application, [filename], {profile: data, source: root, cwd: path.dirname(filename)});
-    const next = await opened;
+    const [next] = await Promise.all([
+      application.waitForEvent('window'),
+      openFromSystem(application, [filename], {profile: data, source: root, cwd: path.dirname(filename)})
+    ]);
     next.on('pageerror', error => errors.push(error.message));
     return next;
   };
@@ -120,7 +121,7 @@ try {
   assert.match(pdf.url(), /review-app:\/\/workspace\/index\.html\?hr-workspace=/);
   assert.deepEqual(errors, []);
   await fs.mkdir(path.join(root, 'test-results'), {recursive: true});
-  await pdf.screenshot({path: path.join(root, 'test-results/desktop-macos.png')});
+  await pdf.screenshot({path: path.join(root, 'test-results', windows ? 'desktop-windows.png' : 'desktop-macos.png')});
   console.log('Desktop: native open/save/cancel, sandbox isolation, HTML/DOCX/PDF, persistent annotations and system open passed.');
 } finally {
   if (application) {
