@@ -109,4 +109,4 @@ Get-FileHash .\html-review-v0.3.0.zip -Algorithm SHA256
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\desktop-installer.smoke.ps1 -Interactive
 ```
 
-脚本在临时目录安装实际的 x64 程序，检查七种文件关联，用安装版完成文档与批注冒烟，随后验证窗口图标、原生文件对话框快捷键和资源管理器使用的“打开方式”命令，最后卸载并检查注册项。该参数需要一个可接收键盘输入的 Windows 桌面。
+脚本在临时目录安装实际的 x64 程序，检查七种文件关联，用安装版完成文档与批注冒烟，随后验证窗口图标、原生文件对话框快捷键和资源管理器使用的“打开方式”命令，最后卸载并检查注册项。该参数需要一个可接收键盘输入的 Windows 桌面。若系统阻止自动切换前台，脚本会等待最多 90 秒，此时可用 Alt+Tab 选中测试用的 HTML Review 窗口。

@@ -99,8 +99,14 @@ function Wait-ForWindow([System.Diagnostics.Process]$Application, [string]$Docum
 
 function Invoke-Shortcut([IntPtr]$Window, [int]$ApplicationId, [string]$Keys) {
     [void][HTMLReviewDesktopSmoke]::SetForegroundWindow($Window)
+    Write-Host "Waiting for the Windows foreground app before $Keys."
+    $foregroundTimeout = [Diagnostics.Stopwatch]::StartNew()
+    while ([HTMLReviewDesktopSmoke]::GetForegroundWindow() -ne $Window -and $foregroundTimeout.Elapsed.TotalSeconds -lt 90) {
+        Start-Sleep -Milliseconds 100
+    }
     if ([HTMLReviewDesktopSmoke]::GetForegroundWindow() -ne $Window) {
-        throw "HTML Review is not the foreground window for $Keys."
+        $other = [HTMLReviewDesktopSmoke]::Title([HTMLReviewDesktopSmoke]::GetForegroundWindow())
+        throw "HTML Review is not the foreground window for $Keys. Foreground window: $other"
     }
     [System.Windows.Forms.SendKeys]::SendWait($Keys)
     $dialog = [IntPtr]::Zero
