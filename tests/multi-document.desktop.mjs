@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {_electron as electron} from 'playwright';
+import {openFromSystem, windows} from './desktop-test-support.mjs';
 
 const root = process.env.HTML_REVIEW_TEST_DESKTOP || fileURLToPath(new URL('../',import.meta.url));
 const directory = await mkdtemp(path.join(tmpdir(),'html-review-multi-desktop-'));
@@ -14,9 +15,10 @@ const files = await Promise.all(['甲', '乙', '丙', '丁', '戊'].map(async na
   await writeFile(filename,'<h1>报告 ' + name + '</h1>');
   return filename;
 }));
+const profile = path.join(directory, 'profile');
 let application;
 try {
-  application = await electron.launch({args:[root,files[0]],env:{...process.env,HTML_REVIEW_DESKTOP_TEST:'1',HTML_REVIEW_TEST_DATA:path.join(directory,'profile')}});
+  application = await electron.launch({args:[root,'--user-data-dir=' + profile,files[0]],env:{...process.env,HTML_REVIEW_DESKTOP_TEST:'1'}});
   const page = await application.firstWindow();
   const document = (scope,name) => scope.frameLocator('#preview-frame').getByText('报告 ' + name, {exact:true});
   const byTitle = async pages => new Map(await Promise.all(pages.map(async scope => {
@@ -74,17 +76,15 @@ try {
   await document(restoredPrimary,'甲').waitFor();
   assert.equal(await draft(restoredPrimary).inputValue(),'甲的草稿');
 
-  // Finder may deliver several files before any resulting renderer is ready.
-  await application.evaluate(({app}, paths) => {
-    for (const name of paths) app.emit('open-file',{preventDefault() {}},name);
-  },files.slice(3));
+  // System opens can deliver several files before any resulting renderer is ready.
+  await openFromSystem(application, files.slice(3), {profile, source: root, cwd: directory});
   while (opened.length < 6) await application.waitForEvent('window');
-  const finder = await byTitle(opened.slice(4,6));
-  assert.ok(finder.has('报告 丁') && finder.has('报告 戊'));
+  const system = await byTitle(opened.slice(4,6));
+  assert.ok(system.has('报告 丁') && system.has('报告 戊'));
   await document(restoredPrimary,'甲').waitFor();
   assert.equal(await draft(restoredPrimary).inputValue(),'甲的草稿');
   assert.equal(await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().every(window=>!window.isVisible())),true);
-  console.log('PASS 多文档桌面：同名文档多选、独立草稿和恢复，Finder 批量打开均在隐藏窗口通过。');
+  console.log(`PASS 多文档桌面：同名文档多选、独立草稿和恢复，${windows ? 'Windows 单实例' : 'Finder'} 批量打开均在隐藏窗口通过。`);
 } finally {
   if (application) {
     await application.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});

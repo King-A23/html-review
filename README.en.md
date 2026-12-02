@@ -8,7 +8,7 @@ Open HTML, Word (DOCX), PowerPoint (PPTX) or PDF and leave feedback on text, ima
 
 Download the file and open it in your browser. No installation, account, server or AI configuration is required. **The interface is currently in Chinese.** Modern desktop browsers on Windows, macOS and Linux are the target; Chrome or Edge is recommended.
 
-**v0.3.0** adds PowerPoint review, multiple document workspaces, discussions anchored to the original content, and a macOS desktop beta. [Release notes](docs/releases/v0.3.0.md)
+**v0.3.0** adds PowerPoint review, multiple document workspaces, discussions anchored to the original content, and desktop betas for Windows x64 and Apple Silicon. [Release notes](docs/releases/v0.3.0.md)
 
 ![Review Word and PDF documents, save feedback and hand off the original files](docs/media/documents-demo.gif)
 
@@ -69,10 +69,13 @@ Try the [DOCX](examples/documents/review.docx), [PDF](examples/documents/review.
 HTML examples: [standalone page](examples/demo.html) · [existing pages](examples/pages.html) · [local resources](examples/with-assets/index.html) · [editable review copy](examples/demo.review.html)
 
 Download the standalone browser app, the offline ZIP with examples and handoff scripts, or the Apple Silicon DMG. The desktop beta supports opening from Finder, native save dialogs, and workspace recovery. The installer has no Developer ID signature or Apple notarization. [v0.3.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
+
+The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.3.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [Windows setup and build instructions](docs/WINDOWS.md)
+
 ## Development and feedback
 
 Development requires Node.js 22.13+ and Python 3.8+; the standalone tool requires neither. Run `npm ci`, then `npm run build`, `npm run check` and `npm test`. Rebuild and commit `index.html` with source changes. Browser suites and the optional CLI are documented in the [development reference](docs/REFERENCE.md#开发与测试). The document release gate is `npm run test:documents` (17 mandatory suites); see the development reference for Python, font and Poppler dependencies. Each Release links to actual Windows / Linux, Node 22.13 / 24, Windows Edge and document CI runs.
 
-The project is a public beta under the MIT license. The interface and data APIs may evolve. When reporting an issue, include your browser or macOS version, reproduction steps and a shareable minimal document example. [MIT license](LICENSE) · [GitHub Issues](https://github.com/King-A23/html-review/issues)
+The project is a public beta under the MIT license. The interface and data APIs may evolve. When reporting an issue, include your operating system and browser or desktop app version, reproduction steps and a shareable minimal document example. [MIT license](LICENSE) · [GitHub Issues](https://github.com/King-A23/html-review/issues)
 
-No physical Windows machine or physical phone was tested for this preparation. Narrow browser viewports are simulations, not device validation.
+See the [verification record](VERIFICATION.md) for the tested Windows configurations.

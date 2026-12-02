@@ -36,9 +36,9 @@ def package(output):
                     if p.is_file() and p.suffix in (".html", ".svg", ".css", ".js", ".md", ".docx", ".pptx", ".pdf", ".json"))
     paths += sorted(p.relative_to(ROOT).as_posix() for folder in ("src", "tests", "site")
                     for p in (ROOT / folder).iterdir()
-                    if p.is_file() and p.suffix in (".mjs", ".cjs", ".js", ".css", ".html", ".svg", ".py"))
+                    if p.is_file() and p.suffix in (".mjs", ".cjs", ".js", ".css", ".html", ".svg", ".py", ".ps1"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "desktop").iterdir()
-                    if p.is_file() and p.suffix in (".cjs", ".html", ".icns"))
+                    if p.is_file() and p.suffix in (".cjs", ".html", ".icns", ".ico", ".nsh"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests/helpers").rglob("*.py")
                     if p.is_file())
     contents = {}

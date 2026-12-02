@@ -46,3 +46,19 @@ test('release preflight verifies the downloaded Mac installer against GitHub met
   asset.size -= 1;
   assert.throws(() => validateRelease(input), /Asset size differs/);
 });
+
+test('Windows installer is a separately verified asset alongside the frozen browser files and DMG', () => {
+  const input = {...fixture('0.3.0'), requireMacDmg: true};
+  for (const name of ['HTML-Review-0.3.0-arm64.dmg', 'HTML-Review-0.3.0-x64-setup.exe']) {
+    const remote = Buffer.from(name);
+    const digest = 'sha256:' + createHash('sha256').update(remote).digest('hex');
+    input.release.assets.push({name, state: 'uploaded', size: remote.length, digest});
+    input.files[name] = {remote};
+  }
+  assert.equal(Object.keys(validateRelease(input).assets).length, 5);
+  const installer = input.release.assets.at(-1);
+  installer.digest = 'sha256:wrong';
+  assert.throws(() => validateRelease(input), /asset digest differs/);
+  installer.name = 'unrecognized.exe';
+  assert.throws(() => validateRelease(input), /exactly the expected assets/);
+});

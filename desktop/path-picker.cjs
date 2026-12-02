@@ -2,25 +2,27 @@ const {BrowserWindow} = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
+const {isAbsolutePath, isDocument, unquotePath} = require('./paths.cjs');
 
 const promptFile = path.join(__dirname, 'path-picker.html');
 const promptURL = pathToFileURL(promptFile).href;
 
 async function grantDocument(files, input) {
-  let filename = typeof input === 'string' ? input.trim() : '';
-  if (/^(["']).*\1$/s.test(filename)) filename = filename.slice(1, -1);
-  if (!path.isAbsolute(filename) || filename.includes('\0')) throw new Error('请输入以 / 开头的文件绝对路径。');
+  const filename = typeof input === 'string' ? unquotePath(input.trim()) : '';
+  if (!isAbsolutePath(filename) || filename.includes('\0')) throw new Error('请输入完整的文件绝对路径。');
   const info = await fs.stat(filename);
   if (!info.isFile()) throw new Error('请选择具体的文档文件。要打开文件夹，请使用「导入文件夹」。');
-  if (!/\.(html?|xhtml|docx|pptx|pdf|json)$/i.test(filename)) throw new Error('支持 HTML、DOCX、PPTX、PDF 和批注 JSON。');
-  return files.grant(filename);
+  if (!isDocument(filename)) throw new Error('支持 HTML、DOCX、PPTX、PDF 和批注 JSON。');
+  return files.grant(filename, 'file');
 }
 
 // Keep path entry separate from document previews. Only this window can submit a path.
-async function pickByPath(parent, files, show, colors) {
+async function pickByPath(parent, files, show, colors, icon) {
   const prompt = new BrowserWindow({parent, modal: true, show: false, width: 530, height: 240,
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    title: '通过路径打开', webPreferences: {preload: path.join(__dirname, 'path-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false}});
+    title: '通过路径打开', icon, autoHideMenuBar: true,
+    webPreferences: {preload: path.join(__dirname, 'path-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false}});
+  if (process.platform !== 'darwin') prompt.removeMenu();
   let selection = null;
   const closed = new Promise(resolve => prompt.once('closed', () => resolve(selection)));
   prompt.webContents.setWindowOpenHandler(() => ({action: 'deny'}));

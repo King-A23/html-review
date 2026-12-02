@@ -11,8 +11,8 @@ function standaloneAssets(version) {
   return ['html-review.html', `html-review-v${version}.zip`, 'SHA256SUMS.txt'];
 }
 
-function macDmgAsset(version) {
-  return `HTML-Review-${version}-arm64.dmg`;
+function desktopAssets(version) {
+  return [`HTML-Review-${version}-arm64.dmg`, `HTML-Review-${version}-x64-setup.exe`];
 }
 
 export function validateRelease({version, sha, release, ciRuns, files, published = false, tagSha = null, requireMacDmg = false}) {
@@ -22,10 +22,10 @@ export function validateRelease({version, sha, release, ciRuns, files, published
   if (!release.isDraft || tagSha) assert.equal(tagSha, sha, 'Release tag must resolve to the tested commit');
   assert(ciRuns.some(run => run.headSha === sha && run.status === 'completed' && run.conclusion === 'success'), 'Successful default-branch push CI is required for this exact commit');
   const names = standaloneAssets(version);
-  const dmgName = macDmgAsset(version);
-  const dmg = release.assets.find(asset => asset.name === dmgName);
-  assert(!requireMacDmg || dmg, `Release must include ${dmgName}`);
-  const expectedNames = dmg ? [...names, dmgName] : names.slice();
+  const [dmgName] = desktopAssets(version);
+  const installers = release.assets.filter(asset => desktopAssets(version).includes(asset.name));
+  assert(!requireMacDmg || installers.some(asset => asset.name === dmgName), `Release must include ${dmgName}`);
+  const expectedNames = [...names, ...installers.map(asset => asset.name)];
   assert.deepEqual(release.assets.map(asset => asset.name).sort(), expectedNames.sort(), 'Release must have exactly the expected assets');
   const report = {};
   for (const name of names) {
@@ -41,20 +41,22 @@ export function validateRelease({version, sha, release, ciRuns, files, published
   assert(files['html-review.html'].local.includes(Buffer.from(`name="html-review-version" content="${version}"`)), 'Standalone version metadata must match');
   const expectedSums = names.slice(0, 2).map(name => `${report[name].sha256}  ${name}\n`).join('');
   assert.equal(files['SHA256SUMS.txt'].local.toString('utf8'), expectedSums, 'SHA256SUMS must identify these exact assets');
-  if (dmg) {
-    const {remote} = files[dmgName];
-    assert.equal(dmg.state, 'uploaded', `Upload must be complete: ${dmgName}`);
-    assert(remote.length > 0, `Installer must not be empty: ${dmgName}`);
-    assert.equal(dmg.size, remote.length, `Asset size differs: ${dmgName}`);
+  for (const installer of installers) {
+    const {name} = installer;
+    const {remote} = files[name];
+    assert.equal(installer.state, 'uploaded', `Upload must be complete: ${name}`);
+    assert(remote.length > 0, `Installer must not be empty: ${name}`);
+    assert.equal(installer.size, remote.length, `Asset size differs: ${name}`);
     const sha256 = createHash('sha256').update(remote).digest('hex');
-    assert.equal(dmg.digest, `sha256:${sha256}`, `GitHub asset digest differs: ${dmgName}`);
-    report[dmgName] = {bytes: remote.length, sha256};
+    assert.equal(installer.digest, `sha256:${sha256}`, `GitHub asset digest differs: ${name}`);
+    report[name] = {bytes: remote.length, sha256};
   }
   return {version, sha, draft: release.isDraft, assets: report};
 }
 
 async function main() {
-  const root = fileURLToPath(new URL('../', import.meta.url));
+  // A published release rebuilds its browser bundle from the frozen tag.
+  const root = process.env.HTML_REVIEW_RELEASE_ROOT || fileURLToPath(new URL('../', import.meta.url));
   const gh = args => execFileSync('gh', args, {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   const json = args => JSON.parse(gh(args));
   const {version, build} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -81,13 +83,12 @@ async function main() {
   const directory = await mkdtemp(path.join(tmpdir(), 'html-review-release-preflight-'));
   try {
     const names = standaloneAssets(version);
-    const dmgName = macDmgAsset(version);
-    const hasMacDmg = release.assets.some(asset => asset.name === dmgName);
-    const downloads = hasMacDmg ? [...names, dmgName] : names;
+    const installers = desktopAssets(version).filter(name => release.assets.some(asset => asset.name === name));
+    const downloads = [...names, ...installers];
     gh(['release', 'download', tag, '--dir', directory, ...downloads.flatMap(name => ['--pattern', name])]);
     const files = {};
     for (const name of names) files[name] = {local: await readFile(path.join(root, 'dist', name)), remote: await readFile(path.join(directory, name))};
-    if (hasMacDmg) files[dmgName] = {remote: await readFile(path.join(directory, dmgName))};
+    for (const name of installers) files[name] = {remote: await readFile(path.join(directory, name))};
     const report = validateRelease({version, sha, release, ciRuns, files, tagSha, requireMacDmg, published: process.argv.includes('--published')});
     report.releaseUrl = release.url; report.ciUrl = ciRuns[0].url;
     await mkdir(path.join(root, 'test-results'), {recursive: true});

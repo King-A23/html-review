@@ -1,5 +1,22 @@
 const {contextBridge, ipcRenderer} = require('electron');
 if (process.isMainFrame) {
+  if (process.platform === 'win32') {
+    // The desktop shell serves the same HTML as the offline browser release.
+    window.addEventListener('DOMContentLoaded', () => {
+      const help = document.getElementById('shortcuts-dialog');
+      if (help) {
+        for (const key of help.querySelectorAll('kbd')) {
+          if (key.textContent === '⇧') key.textContent = 'Shift';
+        }
+        const note = help.querySelector('.keyboard-note');
+        if (note) note.textContent = '输入框内保留原生输入、撤销、复制与查找。范围切换仅在输入框外生效。';
+      }
+      const status = document.getElementById('copy-agent-status');
+      if (status) new MutationObserver(() => {
+        if (status.textContent.includes('Ctrl / ⌘')) status.textContent = status.textContent.replace('Ctrl / ⌘', 'Ctrl');
+      }).observe(status, {childList: true});
+    });
+  }
   const subscribe = (channel, callback) => {
     const listener = (_event, value) => callback(value);
     ipcRenderer.on(channel, listener);

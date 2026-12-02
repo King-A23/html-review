@@ -4,7 +4,7 @@
 <title>通过路径打开</title>
 <style>
 * {box-sizing:border-box}
-body {margin:0; padding:22px 24px; color:var(--ink,#242421); background:var(--paper,#fafaf8); font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+body {margin:0; padding:22px 24px; color:var(--ink,#242421); background:var(--paper,#fafaf8); font:14px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 label {display:block; margin-bottom:10px; font-weight:600}
 input,button {font:inherit; border:1px solid var(--control-line,#91918c); border-radius:2px}
 input {width:100%; padding:9px; background:var(--surface,white)}
@@ -21,7 +21,7 @@ button:not(:disabled):hover {border-color:var(--accent,#b93924)}
 }
 </style></head><body><form>
 <label for="path">文件绝对路径</label>
-<input id="path" type="text" autocomplete="off" spellcheck="false" autofocus required placeholder="/Users/用户名/Documents/报告.pdf" aria-describedby="error">
+<input id="path" type="text" autocomplete="off" spellcheck="false" autofocus required placeholder="粘贴文件的完整路径" aria-describedby="error">
 <p id="error" role="alert"></p>
 <footer><button type="button">取消</button><button type="submit">打开</button></footer>
 </form></body></html>
