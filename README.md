@@ -8,7 +8,7 @@
 
 下载后用浏览器打开即可使用，无需安装、登录、启动服务器或配置 AI 服务。界面目前为中文，面向 Windows、macOS 和 Linux 的现代桌面浏览器；推荐 Chrome 或 Edge。
 
-**v0.3.0** 加入 PPTX 审阅、多文档工作区、原位置讨论与追问，以及 macOS 桌面测试版。[查看本版更新](docs/releases/v0.3.0.md)
+**v0.3.0** 加入 PPTX 审阅、多文档工作区、原位置讨论与追问，以及 Windows x64 和 macOS Apple Silicon 桌面测试版。[查看本版更新](docs/releases/v0.3.0.md)
 
 ![HTML Review 的 Word 与 PDF 真实批注操作](docs/media/documents-demo.gif)
 
@@ -75,6 +75,10 @@ HTML 主要面向**独立 HTML**，以及所选文件夹内带相对 CSS、图�
 HTML 示例：[独立页面](examples/demo.html) · [已有分页](examples/pages.html) · [带本地资源](examples/with-assets/index.html) · [可编辑批注副本](examples/demo.review.html)
 
 浏览器可用单文件 HTML，ZIP 套件另含示例、使用说明和交接脚本。Release 还提供 Apple Silicon 桌面安装包与浏览器版校验文件。[v0.3.0 Release](https://github.com/King-A23/html-review/releases/tag/v0.3.0)
+## Windows 桌面版
+
+Windows x64 安装包支持从资源管理器打开文档、在独立窗口审阅多份文件，以及保存副本和恢复批注。安装包未签名，首次运行可能触发 SmartScreen；SHA-256 见 Release 正文。[v0.3.0 下载](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [Windows 安装与构建](docs/WINDOWS.md)
+
 ## macOS 桌面版
 
 macOS 桌面测试版支持 Finder 打开、拖入文件、原生保存和重启后恢复。默认构建面向 Apple Silicon，当前安装包未使用 Developer ID 签名，亦未通过 Apple 公证。可用 `npm run desktop:dev` 本地启动，或用 `npm run desktop:dist` 生成安装包。[macOS 使用与构建](docs/MACOS.md) · [发布流程](docs/RELEASE_PROCESS.md)
@@ -83,6 +87,6 @@ macOS 桌面测试版支持 Finder 打开、拖入文件、原生保存和重启
 
 开发需 Node.js 22.13+、Python 3.8+；成品工具无需这些运行环境。`npm ci` 后运行 `npm run build`、`npm run check` 和 `npm test`。文档功能发布门槛为 `npm run test:documents`（17 套必跑检查），依赖安装见[开发参考](docs/REFERENCE.md#开发与测试)。浏览器测试与可选命令行入口见[开发参考](docs/REFERENCE.md#开发与测试)；Windows 操作见[专门说明](docs/WINDOWS.md)。
 
-项目按 MIT 许可证发布。当前为公开测试版，界面和数据接口可能调整。反馈问题时，请附浏览器或 macOS 版本、复现步骤和可公开的最小文档示例。[MIT 许可证](LICENSE) · [GitHub Issues](https://github.com/King-A23/html-review/issues)
+项目按 MIT 许可证发布。当前为公开测试版，界面和数据接口可能调整。反馈问题时，请附操作系统及浏览器或桌面应用版本、复现步骤和可公开的最小文档示例。[MIT 许可证](LICENSE) · [GitHub Issues](https://github.com/King-A23/html-review/issues)
 
-本次未进行 Windows 实体机或实体手机测试；浏览器窄屏模拟不等同于手机实测。Windows / Linux、Node 22.13 / 24、Windows Edge 和文档专项的实际 CI 运行链接随 Release 提供。
+Windows 桌面与浏览器的测试环境和结果见[验证记录](VERIFICATION.md)。

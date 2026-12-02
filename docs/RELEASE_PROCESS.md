@@ -33,6 +33,12 @@
 
 部署完成后访问官网、在线应用和公开下载入口，核对 `version.json` 的版本、单文件字节数及 SHA-256。导入 DOCX、PDF 和 PPTX 示例，再将导出的副本离线重开。
 
+## 为公开的 v0.3.0 追加 Windows 安装包
+
+Windows x64 安装包来自后续合入 main 的桌面适配提交。在 Windows 环境构建、安装并完成桌面验收，记录源提交、安装包大小和 SHA-256。main 的 CI 通过后，用 `gh release upload v0.3.0 <安装包路径>` 追加该文件。Release 正文列出安装包名、架构、SHA-256、源提交和 SmartScreen 说明。
+
+保留 v0.3.0 标签指向的原提交，以及已公开的 HTML、ZIP、浏览器校验清单和 DMG。在干净的标签工作树运行 `npm ci` 和 `npm run release:prepare` 重建浏览器资产；使用 main 的校验脚本，把 `HTML_REVIEW_RELEASE_ROOT` 设为标签工作树的绝对路径，执行 `node scripts/verify_release.mjs v0.3.0 --published`。脚本按标签提交核对 CI 和浏览器字节内容，并分别下载桌面安装包核对大小与 GitHub 摘要。Website 手动部署也采用此流程。
+
 ## 回退
 
 保留上一份已公开、已验收的源码、资产与校验值。Website workflow 支持手动输入已公开的 `release_tag`，重新部署原版本；它仍要求对应提交的主分支 CI 成功及资产一致。v0.1.0 的远端 Release 仍是草稿，不能把它当作已有线上回退点。

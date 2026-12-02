@@ -49,6 +49,8 @@
     "desktop:dev": "npm run build && electron .",
     "desktop:pack": "npm run build && electron-builder --mac --dir",
     "desktop:dist": "npm run build && electron-builder --mac dmg zip",
+    "desktop:pack:win": "npm run build && electron-builder --win --x64 --dir --publish never",
+    "desktop:dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
     "test:desktop": "node --test tests/desktop-files.test.cjs && node tests/desktop.e2e.mjs",
     "test:desktop:packaged": "node tests/desktop-packaged.smoke.mjs",
     "test:pptx": "node tests/pptx-render.browser.mjs && node tests/pptx-targets.browser.mjs && node tests/pptx-workflow.browser.mjs && node tests/pptx-copy.browser.mjs && node tests/pptx-resilience.browser.mjs"
@@ -167,6 +169,63 @@
           "path": "/Applications"
         }
       ]
+    },
+    "win": {
+      "icon": "desktop/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "fileAssociations": [
+        {
+          "ext": [
+            "html",
+            "htm",
+            "xhtml"
+          ],
+          "name": "HTMLReview.HTML",
+          "description": "HTML Document"
+        },
+        {
+          "ext": "docx",
+          "name": "HTMLReview.DOCX",
+          "description": "Word Document"
+        },
+        {
+          "ext": "pptx",
+          "name": "HTMLReview.PPTX",
+          "description": "PowerPoint Presentation"
+        },
+        {
+          "ext": "pdf",
+          "name": "HTMLReview.PDF",
+          "description": "PDF Document"
+        },
+        {
+          "ext": "json",
+          "name": "HTMLReview.JSON",
+          "description": "HTML Review Annotations"
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "desktop/icon.ico",
+          "to": "desktop/icon.ico"
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "HTML-Review-${version}-${arch}-setup.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "include": "desktop/installer.nsh"
+    },
+    "toolsets": {
+      "nsis": "1.2.1"
     }
   },
   "author": "Yuchen An"

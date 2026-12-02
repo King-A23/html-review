@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {_electron as electron} from 'playwright';
+import {openFromSystem, windows} from './desktop-test-support.mjs';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'html-review-desktop-'));
 const data = path.join(temporary, 'profile');
@@ -12,7 +13,7 @@ const output = path.join(temporary, 'native.review.html');
 let application;
 const errors = [];
 async function launch(args = []) {
-  application = await electron.launch({args: [root, ...args], env: {...process.env, HTML_REVIEW_DESKTOP_TEST: '1', HTML_REVIEW_TEST_DATA: data}});
+  application = await electron.launch({args: [root, '--user-data-dir=' + data, ...args], env: {...process.env, HTML_REVIEW_DESKTOP_TEST: '1'}});
   const page = await application.firstWindow();
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
@@ -102,25 +103,26 @@ try {
   assert.ok(await page.evaluate(async () => {
     try {await window.HRDesktop.read({token: 'unissued', relative: ''}); return false;} catch (_) {return true;}
   }));
-  // Finder imports through a trusted renderer without replacing the active workspace.
-  const finderOpen = async filename => {
-    const opened = application.waitForEvent('window');
-    await application.evaluate(({app}, file) => {app.emit('open-file', {preventDefault() {}}, file);}, filename);
-    const next = await opened;
+  // System opens use a trusted renderer without replacing the active workspace.
+  const systemOpen = async filename => {
+    const [next] = await Promise.all([
+      application.waitForEvent('window'),
+      openFromSystem(application, [filename], {profile: data, source: root, cwd: path.dirname(filename)})
+    ]);
     next.on('pageerror', error => errors.push(error.message));
     return next;
   };
-  const docx = await finderOpen(path.join(root, 'examples/documents/review.docx'));
+  const docx = await systemOpen(path.join(root, 'examples/documents/review.docx'));
   await docx.waitForFunction(() => document.querySelector('#status').textContent.includes('已打开 review.docx'), null, {timeout: 30000});
   await docx.frameLocator('#preview-frame').locator('body').waitFor();
-  const pdf = await finderOpen(path.join(root, 'examples/documents/review.pdf'));
+  const pdf = await systemOpen(path.join(root, 'examples/documents/review.pdf'));
   await pdf.waitForFunction(() => document.querySelector('#pdf-preview canvas') !== null, null, {timeout: 30000});
   assert.equal(page.url(), 'review-app://workspace/index.html');
   assert.match(pdf.url(), /review-app:\/\/workspace\/index\.html\?hr-workspace=/);
   assert.deepEqual(errors, []);
   await fs.mkdir(path.join(root, 'test-results'), {recursive: true});
-  await pdf.screenshot({path: path.join(root, 'test-results/desktop-macos.png')});
-  console.log('Desktop: native open/save/cancel, sandbox isolation, HTML/DOCX/PDF, persistent annotations and file association reload passed.');
+  await pdf.screenshot({path: path.join(root, 'test-results', windows ? 'desktop-windows.png' : 'desktop-macos.png')});
+  console.log('Desktop: native open/save/cancel, sandbox isolation, HTML/DOCX/PDF, persistent annotations and system open passed.');
 } finally {
   if (application) {
     await application.evaluate(({BrowserWindow}) => {for (const window of BrowserWindow.getAllWindows()) window.destroy();}).catch(() => {});

@@ -4,6 +4,12 @@ const path = require('node:path');
 const {randomBytes} = require('node:crypto');
 const {LocalFiles} = require('./files.cjs');
 const {pickByPath} = require('./path-picker.cjs');
+const {documentExtensions, isAbsolutePath, isDocument, launchDocuments} = require('./paths.cjs');
+const isMac = process.platform === 'darwin';
+const isWindows = process.platform === 'win32';
+const windowIcon = isWindows
+  ? path.join(app.isPackaged ? path.join(process.resourcesPath, 'desktop') : __dirname, 'icon.ico')
+  : undefined;
 const APP_URL = 'review-app://workspace/index.html';
 const validWorkspace = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
 const workspaceUrl = id => id ? APP_URL + '?hr-workspace=' + id : APP_URL;
@@ -17,7 +23,9 @@ const testing = process.env.HTML_REVIEW_DESKTOP_TEST === '1' && (!app.isPackaged
 if (testing && !app.isPackaged && process.env.HTML_REVIEW_TEST_DATA) app.setPath('userData', process.env.HTML_REVIEW_TEST_DATA);
 app.setName('HTML Review');
 if (profile && path.isAbsolute(profile)) app.setPath('userData', profile);
-const supported = filename => /\.(html?|xhtml|docx|pptx|pdf|json)$/i.test(filename);
+if (isWindows) app.setAppUserModelId('org.htmlreview.desktop');
+const appArguments = argv => argv.slice(app.isPackaged ? 1 : 2);
+const startupDocuments = launchDocuments(appArguments(process.argv), process.cwd());
 const available = state => state && !state.window.isDestroyed();
 const activeWorkspace = (focused = BrowserWindow.getFocusedWindow()) =>
   workspaces.get(focused?.id) || workspaces.get(focused?.getParentWindow()?.id) || [...workspaces.values()][0];
@@ -35,7 +43,7 @@ async function deliver(state) {
   state.delivering = true;
   try {
     const item = state.opening;
-    const descriptor = typeof item === 'string' ? await files.grant(item) : item;
+    const descriptor = typeof item === 'string' ? await files.grant(item, 'file') : item;
     if (available(state)) state.window.webContents.send('desktop:open', descriptor);
   } catch (error) {
     if (available(state)) await dialog.showMessageBox(state.window, {type: 'error', message: '无法打开文档', detail: error.message});
@@ -46,7 +54,7 @@ async function deliver(state) {
 }
 
 function routeOpen(filename, bootstrap) {
-  if (!supported(filename)) return;
+  if (!isDocument(filename)) return;
   const focused = activeWorkspace();
   const vacant = state => available(state) && (state === bootstrap || state.ready) && !state.occupied && !state.opening;
   const state = vacant(focused) ? focused : [...workspaces.values()].find(vacant) || createWindow(identifier());
@@ -74,7 +82,7 @@ function edit(name, focused) {
 function createWindow(id = null, restore = false) {
   const url = workspaceUrl(id);
   const window = new BrowserWindow({width: 1380, height: 920, minWidth: 800, minHeight: 600, show: !testing,
-    backgroundColor: '#f7f7f5', title: 'HTML Review',
+    backgroundColor: '#f7f7f5', title: 'HTML Review', icon: windowIcon,
     webPreferences: {preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false}});
   const state = {url, window, ready: false, occupied: false, opening: null, delivering: false, actions: []};
   workspaces.set(window.id, state);
@@ -96,7 +104,8 @@ async function choosePaths(window, directory = false, multiple = false) {
   const properties = [directory ? 'openDirectory' : 'openFile'];
   if (multiple) properties.push('multiSelections');
   const result = await dialog.showOpenDialog(window, {properties,
-    ...(!directory ? {message: '选择文档，或按 ⇧⌘G 粘贴文件的绝对路径。', filters: [{name: '文档与批注', extensions: ['html', 'htm', 'xhtml', 'docx', 'pptx', 'pdf', 'json']}]} : {})});
+    ...(!directory ? {message: isMac ? '选择文档，或按 ⇧⌘G 粘贴文件的绝对路径。' : '选择文档，或在文件名输入框中粘贴文件的绝对路径。',
+      filters: [{name: '文档与批注', extensions: documentExtensions}]} : {})});
   return result.canceled ? [] : result.filePaths;
 }
 
@@ -110,7 +119,7 @@ async function openWorkspace(parent, id) {
     return true;
   }
   const filenames = await choosePaths(parent, false, true);
-  const grants = await Promise.allSettled(filenames.map(filename => files.grant(filename)));
+  const grants = await Promise.allSettled(filenames.map(filename => files.grant(filename, 'file')));
   for (const result of grants) {
     if (result.status === 'rejected') {
       await dialog.showMessageBox(parent, {type: 'error', message: '无法打开文档', detail: result.reason.message});
@@ -123,12 +132,15 @@ async function openWorkspace(parent, id) {
   return grants.some(result => result.status === 'fulfilled');
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Electron may append switches or reorder argv in the primary instance.
+if (!app.requestSingleInstanceLock({filenames: startupDocuments})) app.quit();
 else {
   const acceptOpen = filename => initialized ? routeOpen(filename) : pending.push(filename);
   app.on('open-file', (event, filename) => { event.preventDefault(); acceptOpen(filename); });
-  app.on('second-instance', (_event, argv) => {
-    const filenames = argv.slice(1).filter(filename => path.isAbsolute(filename) && supported(filename));
+  app.on('second-instance', (_event, argv, workingDirectory, data) => {
+    const filenames = Array.isArray(data?.filenames)
+      ? data.filenames.filter(filename => isAbsolutePath(filename) && isDocument(filename))
+      : launchDocuments(appArguments(argv), workingDirectory);
     for (const filename of filenames) acceptOpen(filename);
     if (!filenames.length && initialized) activate(activeWorkspace() || createWindow());
   });
@@ -149,10 +161,10 @@ else {
       return handler(state, ...args);
     });
     handle('desktop:pick', async ({window}, kind, colors) => {
-      if (kind === 'path') return pickByPath(window, files, !testing, colors);
+      if (kind === 'path') return pickByPath(window, files, !testing, colors, windowIcon);
       if (!['file', 'directory'].includes(kind)) throw new Error('无效选择类型。');
       const [filename] = await choosePaths(window, kind === 'directory');
-      return filename ? files.grant(filename) : null;
+      return filename ? files.grant(filename, kind) : null;
     });
     handle('desktop:open-workspace', ({window}, id) => openWorkspace(window, id));
     handle('desktop:workspace-urls', () => [...workspaces.values()].map(state => state.url));
@@ -184,29 +196,31 @@ else {
       for (const name of state.actions.splice(0)) state.window.webContents.send('desktop:action', name);
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {label: app.name, submenu: [{role: 'about'}, {type: 'separator'}, {role: 'services'}, {type: 'separator'}, {role: 'hide'}, {role: 'hideOthers'}, {role: 'unhide'}, {type: 'separator'}, {role: 'quit'}]},
+      ...(isMac ? [{label: app.name, submenu: [{role: 'about'}, {type: 'separator'}, {role: 'services'}, {type: 'separator'}, {role: 'hide'}, {role: 'hideOthers'}, {role: 'unhide'}, {type: 'separator'}, {role: 'quit'}]}] : []),
       {label: '文件', submenu: [
         {label: '打开文档…', accelerator: 'CmdOrCtrl+O', click: (_item, focused) => action('open', focused)},
         {label: '在新窗口打开文档…', accelerator: 'CmdOrCtrl+N', click: (_item, focused) => action('open-workspace', focused)},
         {label: '通过路径打开…', accelerator: 'CmdOrCtrl+Alt+O', click: (_item, focused) => action('open-path', focused)},
         {label: '导入文件夹…', accelerator: 'CmdOrCtrl+Shift+O', click: (_item, focused) => action('folder', focused)},
         {label: '保存副本…', accelerator: 'CmdOrCtrl+Shift+S', click: (_item, focused) => action('download', focused)},
-        {type: 'separator'}, {role: 'close'}]},
+        {type: 'separator'}, {role: 'close'}, ...(!isMac ? [{role: 'quit', label: '退出'}] : [])]},
       {label: '编辑', submenu: [{label: '撤销', accelerator: 'CmdOrCtrl+Z', click: (_item, focused) => edit('undo', focused)}, {label: '重做', accelerator: 'CmdOrCtrl+Shift+Z', click: (_item, focused) => edit('redo', focused)}, {type: 'separator'}, {role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
       {label: '显示', submenu: [{role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}]},
-      {label: '窗口', submenu: [{role: 'minimize'}, {role: 'zoom'}, {role: 'front'}]},
-      {label: '帮助', submenu: [{label: '使用说明与快捷键', click: (_item, focused) => action('help', focused)}]}
+      {label: '窗口', submenu: [{role: 'minimize'}, ...(isMac ? [{role: 'zoom'}, {role: 'front'}] : [])]},
+      {label: '帮助', submenu: [
+        {label: '使用说明与快捷键', click: (_item, focused) => action('help', focused)},
+        ...(!isMac ? [{type: 'separator'}, {role: 'about', label: '关于 HTML Review'}] : [])]}
     ]));
     app.on('web-contents-created', (_event, contents) => {
       contents.session.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'));
       contents.session.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write');
     });
-    pending.push(...process.argv.slice(app.isPackaged ? 1 : 2).filter(filename => path.isAbsolute(filename) && supported(filename)));
+    pending.push(...startupDocuments);
     initialized = true;
     const primary = createWindow();
     for (const filename of new Set(pending.splice(0))) routeOpen(filename, primary);
     app.on('activate', () => { if (!workspaces.size) createWindow(); });
   }).catch(error => { console.error(error); app.exit(1); });
   app.on('before-quit', () => { quitRequested = true; });
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin' || testing) app.quit(); });
+  app.on('window-all-closed', () => { if (!isMac || testing) app.quit(); });
 }
