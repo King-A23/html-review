@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {_electron as electron} from 'playwright';
 import {openFromSystem, windows} from './desktop-test-support.mjs';
 
-const root = process.env.HTML_REVIEW_TEST_DESKTOP || fileURLToPath(new URL('../',import.meta.url));
+// Playwright quotes its Windows shell arguments. Normalize the app directory
+// so a trailing backslash cannot escape the closing quote.
+const root = path.resolve(process.env.HTML_REVIEW_TEST_DESKTOP || fileURLToPath(new URL('../',import.meta.url)));
 const directory = await mkdtemp(path.join(tmpdir(),'html-review-multi-desktop-'));
 const files = await Promise.all(['甲', '乙', '丙', '丁', '戊'].map(async name => {
   const folder = path.join(directory,name);
@@ -20,6 +22,7 @@ let application;
 try {
   application = await electron.launch({args:[root,'--user-data-dir=' + profile,files[0]],env:{...process.env,HTML_REVIEW_DESKTOP_TEST:'1'}});
   const page = await application.firstWindow();
+  await page.waitForURL('review-app://workspace/index.html');
   const document = (scope,name) => scope.frameLocator('#preview-frame').getByText('报告 ' + name, {exact:true});
   const byTitle = async pages => new Map(await Promise.all(pages.map(async scope => {
     const heading = scope.frameLocator('#preview-frame').locator('h1');
