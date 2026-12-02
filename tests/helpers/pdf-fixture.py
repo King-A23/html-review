@@ -196,7 +196,8 @@ def main():
     parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     if args.inspect:
-        print(json.dumps(inspect(args.output), ensure_ascii=False))
+        # JSON escapes round-trip CJK text through Windows console code pages.
+        print(json.dumps(inspect(args.output)))
         return
     targets = [(variant, Path(args.output) / f"{variant}.pdf") for variant in VARIANTS] if args.all else [(args.variant, Path(args.output))]
     manifest = {}
