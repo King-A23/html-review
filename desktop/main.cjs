@@ -4,7 +4,7 @@ const path = require('node:path');
 const {randomBytes} = require('node:crypto');
 const {LocalFiles} = require('./files.cjs');
 const {pickByPath} = require('./path-picker.cjs');
-const {documentExtensions, isDocument, launchDocuments} = require('./paths.cjs');
+const {documentExtensions, isAbsolutePath, isDocument, launchDocuments} = require('./paths.cjs');
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
 const windowIcon = isWindows
@@ -139,7 +139,7 @@ else {
   app.on('open-file', (event, filename) => { event.preventDefault(); acceptOpen(filename); });
   app.on('second-instance', (_event, argv, workingDirectory, data) => {
     const filenames = Array.isArray(data?.filenames)
-      ? data.filenames.filter(filename => typeof filename === 'string' && path.isAbsolute(filename))
+      ? data.filenames.filter(filename => isAbsolutePath(filename) && isDocument(filename))
       : launchDocuments(appArguments(argv), workingDirectory);
     for (const filename of filenames) acceptOpen(filename);
     if (!filenames.length && initialized) activate(activeWorkspace() || createWindow());
