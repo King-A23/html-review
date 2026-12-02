@@ -10,8 +10,12 @@
 | Windows 桌面与多文档 | `npm run test:desktop` 和 `npm run test:multi-document` 通过。覆盖原生打开与保存接口、取消、批注持久化、同名文档独立草稿、重启恢复和单实例批量打开。 |
 | Windows x64 打包 | `npm run desktop:dist:win` 和 `npm run test:desktop:packaged` 通过。打包程序打开 HTML、DOCX、PPTX、PDF 和批注 JSON，覆盖中文、空格、引号路径和次实例相对路径。 |
 | 文件授权 | Windows 单测验证盘符大小写、目录边界和写入失败回滚。额外以真实 NTFS 文件锁阻止授权清单替换，确认旧清单可读，释放锁后写入成功，重载后新旧授权均可用。 |
+| Windows 虚拟机实际安装与卸载 | 使用未签名 NSIS 安装包在标准用户桌面安装。七种扩展名均注册“打开方式”，既有默认值保留。已安装程序通过五种格式、批注保存、重启恢复和第二实例路由测试。通过 Windows Shell 的注册 open 动词打开含中文和空格的 HTML，窗口显示对应文件名。 |
+| 可见窗口和键盘 | 检查原生窗口 HICON；在已安装程序中按下 Ctrl+O、Ctrl+N 分别打开系统“打开”对话框，Ctrl+Shift+S 打开“另存为”，均可用 Esc 取消。官方卸载程序移除应用和关联。安装前、卸载后及传回 Mac 的安装包字节数和 SHA-256 相同。 |
 | macOS 回归 | macOS 26.5.2 arm64、Node.js 24.16.0，生成检查、113 项单元测试、桌面集成、多文档和打包后的 .app 冒烟通过。 |
 | 原生 x64 CI | windows-latest 使用 Node.js 24，通过桌面集成、多文档、NSIS 构建、安装前后打包冒烟、七种文件关联和卸载清理。[Windows CI](https://github.com/King-A23/html-review/actions/runs/46835464270/job/143302813438) |
+
+首轮安装后测试曾在次实例启动时超时，随后 UTM 的 QEMU 进程在虚拟 NVMe discard 回调中崩溃。重启后复核了安装包摘要，在独立标准账户的交互桌面用同一文件完成上述复验。
 
 浏览器 HTML、ZIP 和 SHA256SUMS.txt 从 v0.3.0 冻结标签重建后与线上资产逐字节匹配，macOS DMG 下载摘要与 GitHub 记录相符。[安装包大小及校验值](docs/releases/v0.3.0.md)
 
