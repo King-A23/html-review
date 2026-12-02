@@ -5,7 +5,8 @@
     ; electron-builder uses the same association manifest for install and uninstall.
     ; Replace only the registration macro so existing Windows defaults are preserved.
     !macroundef APP_ASSOCIATE
-    !include "${HR_INSTALLER_DIR}/open-with.nsh"
+    !addincludedir "${HR_INSTALLER_DIR}"
+    !include "open-with.nsh"
   !endif
 !macroend
 
