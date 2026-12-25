@@ -1,4 +1,4 @@
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, clickCommand} from './backup-ui.mjs';
 import {runPython} from '../scripts/python.mjs';
 /* Full feedback loop: actual exports → Python agent interface → native directory reload → next handoff. */
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ try {
   const page = await context.newPage(); page.on('dialog', dialog => dialog.accept());
   await page.goto(`http://127.0.0.1:${server.address().port}/`); await ready(page);
   await writeNative(page, 'report.html', '<!doctype html><meta charset="utf-8"><h1>测试报告</h1><p id="obsolete">这句话需要删除。</p>');
-  await page.locator('#folder-button').click(); await ready(page);
+  await clickCommand(page, 'folder-button'); await ready(page);
   await frame(page).locator('#obsolete').waitFor();
   await page.locator('[data-mode=element]').click(); await frame(page).locator('#obsolete').click();
   await page.locator('#target-text').filter({hasText: '这句话需要删除。'}).waitFor();
@@ -115,7 +115,7 @@ try {
 
   await card(page, pending.id).locator('[data-action=status]').click();
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async text => { window.__copiedTask = text; }}}));
-  await page.locator('#handoff-button').click(); await page.locator('#copy-agent-text').click();
+  await clickCommand(page, 'handoff-button'); await page.locator('#copy-agent-text').click();
   const copied = await page.evaluate(() => window.__copiedTask);
   assert.match(copied, /仅处理 status=open/);
   assert.deepEqual(JSON.parse(copied.slice(copied.indexOf('{'))).annotations.map(annotation => annotation.taskState), ['updated', 'completed', 'new']);

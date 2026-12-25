@@ -81,7 +81,7 @@ try{
    await open(page,source);await page.locator('#mobile-write').tap();await page.locator('[data-mode=element]').tap();await page.locator('#review-sidebar').waitFor({state:'hidden'});await waitPreviewLayout(page);
    await page.frameLocator('#preview-frame').locator('#target').tap();await page.locator('#comment-input').fill('精简摘要并保留营收。');await page.locator('#save-button').tap();
    await writeFile(source,html('新版摘要，营收与利润持续增长。'));
-   const chooser=page.waitForEvent('filechooser');await page.locator('#reload-preview').tap();await(await chooser).setFiles(source);
+   await page.locator('#workflow-details-toggle').tap();const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'刷新预览',exact:true}).tap();await(await chooser).setFiles(source);
    await page.waitForFunction(()=>!document.getElementById('open-button').disabled);await page.locator('#mobile-annotations').tap();await page.locator('[data-action=review-location]').tap();await page.locator('.location-candidate').waitFor();
    await page.locator('.location-candidate button').first().tap();await page.locator('#location-dialog').waitFor({state:'hidden'});await page.locator('#review-sidebar').waitFor({state:'hidden'});
    assert(await page.locator('#location-preview-bar').isVisible());assert(await page.locator('#preview-frame').isVisible());

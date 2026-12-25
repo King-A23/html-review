@@ -1,5 +1,5 @@
 import {waitPreviewLayout} from './preview-layout.mjs';
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, revealCommand} from './backup-ui.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -108,9 +108,12 @@ try {
     await frame.locator('#demo-button').click();
     assert.equal(await frame.locator('#demo-count').textContent(), '已点击 1 次');
     assert.equal(await frame.locator('body').evaluate(() => {try { return parent.document.body.innerHTML; } catch (_) { return 'isolated'; }}), 'isolated');
-    assert.equal(await page.locator('.header-document').innerText(), 'demo.html\nHTML');
+    await ensureBackup(page);
+    assert.equal(await page.locator('#file-full-name').innerText(), 'demo.html');
+    assert.equal(await page.locator('#document-type').innerText(), 'HTML');
+    await page.keyboard.press('Escape');
     assert(await page.locator('.source-info').isHidden(), 'folder entry controls appear only for folder imports');
-    assert.equal(await page.locator('#preview-label').textContent(), 'demo.html');
+    assert.equal(await page.locator('#source-name').textContent(), 'demo.html');
     assert.equal(await page.locator('#source-meta, #source-version').count(), 0);
   });
   await check('whole-file feedback works directly in browse mode and after repeated saves', async () => {
@@ -176,13 +179,13 @@ try {
     await layout.locator('#file-input').setInputFiles(originalPath);
     const frame = await frameFor(layout);
     assert((await sidebar()).x > (await preview()).x, 'new workspaces start with comments on the right');
-    await layout.locator('#sidebar-position').selectOption('left');
+    await (await revealCommand(layout, 'sidebar-position')).selectOption('left');
     assert((await sidebar()).x < (await preview()).x);
     await frame.locator('#demo-button').click();
     await selectText(layout, '#cross-node-text');
     await layout.locator('#comment-input').fill('保留选中的原文，简化表达。');
     const previewWidth = (await preview()).width;
-    await layout.locator('#sidebar-position').selectOption('right');
+    await (await revealCommand(layout, 'sidebar-position')).selectOption('right');
     assert((await sidebar()).x >= (await preview()).x + (await preview()).width);
     assert.equal((await preview()).width, previewWidth);
     assert.equal(await frame.locator('#demo-count').textContent(), '已点击 1 次');
@@ -197,7 +200,7 @@ try {
     await layout.reload();
     await frameFor(layout);
     assert.equal(await layout.locator('#sidebar-position').inputValue(), 'right');
-    await layout.locator('#sidebar-position').selectOption('left');
+    await (await revealCommand(layout, 'sidebar-position')).selectOption('left');
     assert((await sidebar()).x < (await preview()).x);
     const isolated = await browser.newContext({viewport: {width: 1440, height: 1000}});
     try {
@@ -211,10 +214,10 @@ try {
       assert.equal(await portable.locator('#sidebar-position').inputValue(), 'right');
       await portable.locator('.annotation-card [data-action="edit"]').click();
       assert.equal(await portable.locator('#comment-input').inputValue(), '保留选中的原文，简化表达。');
-      await portable.locator('#sidebar-position').selectOption('left');
+      await (await revealCommand(portable, 'sidebar-position')).selectOption('left');
       assert((await portable.locator('.sidebar').boundingBox()).x < (await portable.locator('.preview-section').boundingBox()).x);
       assert.equal(await portable.locator('#target-kind').textContent(), '文字');
-      await portable.locator('#sidebar-position').selectOption('right');
+      await (await revealCommand(portable, 'sidebar-position')).selectOption('right');
       await portable.setViewportSize({width: 900, height: 900});
       await portable.waitForFunction(()=>document.querySelector('#sidebar-resizer').getAttribute('aria-valuenow')==='300');
       assert.equal((await portable.locator('.sidebar').boundingBox()).width, 300, 'default sidebar becomes compact on narrow laptops');
@@ -229,7 +232,7 @@ try {
       await portable.screenshot({path: path.join(resultDir, '05-narrow-sidebar.png')});
     } finally { await isolated.close(); }
     // Seed a stale session preference to reproduce an in-flight save at reload.
-    await layout.locator('#sidebar-position').selectOption('right');
+    await (await revealCommand(layout, 'sidebar-position')).selectOption('right');
     await layout.waitForFunction(() => document.querySelector('#autosave-state').textContent.includes('本机已保存'));
     await layout.evaluate(async () => {
       const key = 'workspace:' + location.href.split('#')[0];

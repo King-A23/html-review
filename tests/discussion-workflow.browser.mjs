@@ -6,7 +6,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import JSZip from 'jszip';
-import {ensureBackup, openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup, openAnnotationData, clickCommand} from './backup-ui.mjs';
 
 const directory = await mkdtemp(path.join(tmpdir(), 'html-review-discussions-'));
 const browser = await chromium.launch({headless:true});
@@ -64,7 +64,7 @@ try {
   const firstAnswer=result(question,'replied','优先邀请最近申请试用的用户。');
   // A reply returned for the first document must never attach to a different,
   // simultaneously open document with the same file name.
-  await page.locator('#workspaces-button').click();
+  await clickCommand(page, 'workspaces-button');
   const opening=context.waitForEvent('page');
   await page.locator('#new-workspace').click();
   const second=await opening;

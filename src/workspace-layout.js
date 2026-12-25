@@ -42,7 +42,6 @@
         button.setAttribute(name==='reading' ? 'aria-pressed' : 'aria-expanded',String(name==='reading' ? closed : mobilePanel===name));
         button.classList.toggle('is-active',name==='reading' ? closed : mobilePanel===name);
       }
-      document.getElementById('sheet-title').textContent=mobilePanel==='list' ? '审阅记录' : '写下你的意见';
       separator.setAttribute('aria-valuemin',String(range.min));
       separator.setAttribute('aria-valuemax',String(range.max));
       separator.setAttribute('aria-valuenow',String(width));

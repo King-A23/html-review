@@ -8,7 +8,7 @@ Open HTML, Word (DOCX), PowerPoint (PPTX) or PDF and leave feedback on text, ima
 
 Download the file and open it in your browser. No installation, account, server or AI configuration is required. **The interface is currently in Chinese.** Modern desktop browsers on Windows, macOS and Linux are the target; Chrome or Edge is recommended.
 
-**v0.3.0** adds PowerPoint review, multiple document workspaces, discussions anchored to the original content, and desktop betas for Windows x64 and Apple Silicon. [Release notes](docs/releases/v0.3.0.md)
+**v0.4.0** adds a single-row review toolbar, a collapsible editor for consecutive comments and seven visual themes, including Night. [Release notes](docs/releases/v0.4.0.md)
 
 ![Review Word and PDF documents, save feedback and hand off the original files](docs/media/documents-demo.gif)
 
@@ -31,8 +31,14 @@ Annotations retain the selected content, nearby context and DOM clues to disting
 
 1. **Open a document.** Click **打开文档** for HTML, DOCX, PPTX or PDF. Use **导入文件夹** for HTML with local resources. Try the [document samples](examples/documents/README.md).
 2. **Add feedback.** Select text, an element, a PDF or PPTX region, a page or the whole document, then click **保存批注**. DOCX uses a continuous preview without page mode.
-3. **Hand it off and check.** Click **交给 agent** to copy a task or download a handoff ZIP, then attach the materials to your agent. Use **读取返回文件** to read the edited document and import its result JSON before reviewing each change. **保存副本** saves a backup.
+3. **Hand it off and check.** Click **交给 agent** to copy a task or download a handoff ZIP, then attach the materials to your agent. Use **agent 已返回文件** in the toolbar or the **⋯** menu to read the edited document and import its result JSON before reviewing each change. **保存副本** saves a backup.
 The tool reads the original file without overwriting it and does not call an agent automatically. Open a downloaded `.review.html` directly to continue editing. Local browser recovery helps with drafts; download a copy for long-term retention or another device.
+
+After opening a document, click its name for file commands, including **保存副本** and **多文档**. The **⋯** menu holds the review steps and result import. It also holds settings and refresh on small screens.
+
+For whole-document comments, press `Ctrl+Enter` or `⌘+Enter` to save and keep typing. **收起** beside the editor title collapses only the editor and keeps the draft and selection. The toolbar sidebar button hides the entire panel.
+
+New workspaces default to **夜航** (Night Flight). Choose any of seven themes under **设置 → 工作区 → 界面风格**. Saved theme and editor collapse preferences stay on your device. The welcome scene responds to the pointer and switches to a still image if you enable reduced motion. Opening a document stops the renderer and preserves the document’s original colors.
 
 ## Save and hand off
 
@@ -68,9 +74,9 @@ Try the [DOCX](examples/documents/review.docx), [PDF](examples/documents/review.
 
 HTML examples: [standalone page](examples/demo.html) · [existing pages](examples/pages.html) · [local resources](examples/with-assets/index.html) · [editable review copy](examples/demo.review.html)
 
-The Apple Silicon DMG supports opening from Finder, native save dialogs, and workspace recovery. The macOS installer has no Developer ID signature or Apple notarization. [v0.3.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
+The Apple Silicon DMG supports opening from Finder, native save dialogs, and workspace recovery. The macOS installer has no Developer ID signature or Apple notarization. [v0.4.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.4.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
 
-The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.3.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.3.0) · [Windows setup and build instructions](docs/WINDOWS.md)
+The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.4.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.4.0) · [Windows setup and build instructions](docs/WINDOWS.md)
 
 ## Development and feedback
 

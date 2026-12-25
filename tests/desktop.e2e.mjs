@@ -1,3 +1,4 @@
+import {clickCommand} from './backup-ui.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -65,7 +66,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('已取消选择'));
   assert.equal(await page.frameLocator('#preview-frame').locator('h1').textContent(), 'Path reload');
   await picker(document);
-  await page.locator('#open-button').click();
+  await clickCommand(page, 'open-button');
   await page.frameLocator('#preview-frame').locator('h1').waitFor();
   await page.frameLocator('#preview-frame').getByText('Native document', {exact:true}).waitFor();
   assert.equal(await page.frameLocator('#preview-frame').locator('body').evaluate(() => window.nativeLeak), 'undefined:undefined');
@@ -89,7 +90,7 @@ try {
   await page.frameLocator('#preview-frame').getByText('Changed on disk', {exact: true}).waitFor();
   page.on('dialog', dialog => dialog.accept());
   await picker(document, true);
-  await page.locator('#open-button').click();
+  await clickCommand(page, 'open-button');
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('已取消选择'));
   assert.equal(await page.frameLocator('#preview-frame').locator('h1').textContent(), 'Changed on disk');
   // Cancelling native save must preserve dirty state and must not report success.

@@ -1,4 +1,4 @@
-import {openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup,openAnnotationData} from './backup-ui.mjs';
 /* Product acceptance exercises visible controls and preserved document geometry. */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,mkdtemp,rm} from 'node:fs/promises';
@@ -83,7 +83,7 @@ try{
  {
   const folder=path.join(temp,'folder');await mkdir(folder);await writeFile(path.join(folder,'01-first.html'),'<h1>第一份文档</h1>');await writeFile(path.join(folder,'02-second.html'),'<h1>第二份文档</h1>');
   const {context,page}=await fresh({viewport:{width:390,height:844},isMobile:true,hasTouch:true});try{
-   await page.locator('#folder-input').setInputFiles(folder);await page.locator('#preview-frame[aria-busy=false]').waitFor();await page.locator('#mobile-write').tap();await page.locator('#entry-select-trigger').tap();await page.getByRole('option',{name:'02-second.html',exact:true}).tap();await page.frameLocator('#preview-frame').locator('h1').filter({hasText:'第二份文档'}).waitFor();assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'closed');await page.locator('#mobile-write').tap();assert(await page.locator('#entry-label').isVisible());checks.push('mobile folder document selector opens the selected document in reading view and stays accessible');
+   await page.locator('#folder-input').setInputFiles(folder);await page.locator('#preview-frame[aria-busy=false]').waitFor();await ensureBackup(page);await page.locator('#entry-select-trigger').tap();await page.getByRole('option',{name:'02-second.html',exact:true}).tap();await page.frameLocator('#preview-frame').locator('h1').filter({hasText:'第二份文档'}).waitFor();assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'closed');await ensureBackup(page);assert(await page.locator('#entry-label').isVisible());checks.push('mobile folder document selector opens the selected document in reading view and stays accessible');
   }finally{await context.close();}
  }
  {

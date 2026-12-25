@@ -5,7 +5,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
-import {ensureBackup, openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup, openAnnotationData, revealCommand} from './backup-ui.mjs';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const output=path.join(root,'output/playwright/reading');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{})});
@@ -27,7 +27,7 @@ async function drag(page,delta,cancel=false) {
 try {
  {
  const {context,page}=await fresh();try{
-  await page.locator('#sidebar-position').selectOption('left');
+  await (await revealCommand(page, 'sidebar-position')).selectOption('left');
   // Use a real element selection and unsaved draft, then drag across the iframe.
   await page.locator('[data-mode=element]').click();await waitPreviewLayout(page);await page.frameLocator('#preview-frame').locator('#page-read h2').click();await page.locator('#comment-scope').filter({hasText:'所选元素'}).waitFor();
   await page.locator('#comment-input').fill('布局调整不应清除我的草稿');const originalTarget=await page.locator('#target-text').textContent();
@@ -64,7 +64,7 @@ try {
   await first.locator('[data-action=select]').click();await page.locator('#location-dialog').waitFor({state:'visible'});assert.equal(await page.locator('#location-dialog-title').textContent(),'复核处理结果');assert(await page.locator('#confirm-location').isHidden());await page.keyboard.press('Escape');await page.locator('#location-dialog').waitFor({state:'hidden'});
   await page.locator('#annotation-filter-trigger').click();await page.getByRole('option',{name:'待处理',exact:true}).click();assert.equal(await page.locator('#annotation-position').textContent(),'— / 2');await page.locator('#annotation-next').click();assert.equal(await page.locator('#annotation-position').textContent(),'1 / 2');
   await page.screenshot({animations:'disabled',path:path.join(output,'compact-cards.png')});
-  for(const w of [900,760,390,320]){await page.setViewportSize({width:w,height:1000});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow '+w);if(w<=760){await page.locator('#mobile-write').click();await page.locator('#review-sidebar').waitFor({state:'visible'});}await page.locator('#sidebar-toggle').click();await page.locator('#review-sidebar').waitFor({state:'hidden'});await page.locator('#sidebar-toggle').click();await page.locator('#review-sidebar').waitFor({state:'visible'});if(w===320)await page.screenshot({animations:'disabled',path:path.join(output,'narrow.png'),fullPage:true});}
+  for(const w of [900,760,390,320]){await page.setViewportSize({width:w,height:1000});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow '+w);if(w<=760){await page.locator('#mobile-write').click();await page.locator('#review-sidebar').waitFor({state:'visible'});}await page.locator(w<=760?'#mobile-reading':'#sidebar-toggle').click();await page.locator('#review-sidebar').waitFor({state:'hidden'});await page.locator(w<=760?'#mobile-write':'#sidebar-toggle').click();await page.locator('#review-sidebar').waitFor({state:'visible'});if(w===320)await page.screenshot({animations:'disabled',path:path.join(output,'narrow.png'),fullPage:true});}
   results.push('compact/full cards, preview selection, previous/next, filtering, completion review, focus, narrow view');
  }finally{await context.close();}}
  {

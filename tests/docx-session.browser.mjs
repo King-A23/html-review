@@ -1,4 +1,4 @@
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, clickCommand} from './backup-ui.mjs';
 /* Native OPFS handles, persisted DOCX sessions, directory feedback, gzip and CLI pairing. */
 import assert from 'node:assert/strict';
 import {readFile, writeFile, mkdtemp, rm, stat} from 'node:fs/promises';
@@ -61,7 +61,7 @@ try {
   const page=await native.newPage();page.setDefaultTimeout(8000);page.on('dialog',d=>{if(d.type()==='confirm')recoveryConfirms++;d.accept();});await page.goto(url);await ready(page);
   const base=await createDocxFixture();const inserted=await createDocxFixture('inserted');const changed=await createDocxFixture('changed');
   await nativeWrite(page,'review.docx',base);await nativeWrite(page,'companion.xhtml',Buffer.from('<!doctype html><title>Companion</title><p>兼容 XHTML 文件</p>'));
-  await page.locator('#open-button').click();await ready(page);await frame(page).locator('body').filter({hasText:'正文与定位'}).waitFor();
+  await clickCommand(page, 'open-button');await ready(page);await frame(page).locator('body').filter({hasText:'正文与定位'}).waitFor();
   await page.locator('[data-mode=browse]').click();await page.locator('#comment-input').fill('完整文档的保存批注');await page.locator('#save-button').click();
   const first=await exported(page,'annotations','first.review.json');const firstData=JSON.parse(await readFile(first,'utf8'));
   await page.locator('#comment-input').fill('原生重载保留草稿');await nativeWrite(page,'review.docx',inserted);
@@ -69,7 +69,7 @@ try {
   assert.equal(await page.locator('#annotation-count').textContent(),'1');assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
   assert.deepEqual(await page.evaluate(()=>window.__pickerCounts),{file:1,directory:0});
   console.log('PASS native DOCX file: fresh handle reads changed bytes with no second picker, keeping annotations and draft');
-  await page.locator('#folder-button').click();await ready(page);await page.locator('#entry-select').filter({has:page.locator('option[value="review.docx"]')}).waitFor({state:'attached'});
+  await clickCommand(page, 'folder-button');await ready(page);await page.locator('#entry-select').filter({has:page.locator('option[value="review.docx"]')}).waitFor({state:'attached'});
   assert.equal(await page.locator('#entry-select').inputValue(),'review.docx');assert.equal(await page.locator('#annotation-count').textContent(),'1');
   assert.deepEqual(await page.locator('#entry-select option').evaluateAll(options=>options.map(option=>option.value)),['companion.xhtml','review.docx'],'Directory entries retain DOCX and XHTML candidates');
   const resultFile=path.join(temp,'review.review-results.json');
@@ -99,7 +99,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.__pickerCounts),{file:0,directory:0});
   assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
   console.log('PASS native DOCX directory: feedback loads with new bytes; browser refresh restores annotations, draft and genuine directory handle');
-  await page.evaluate(()=>{window.__cancelPick=true;});await page.locator('#open-button').click();await ready(page);
+  await page.evaluate(()=>{window.__cancelPick=true;});await clickCommand(page, 'open-button');await ready(page);
   await page.locator('#status').filter({hasText:'已取消选择'}).waitFor({state:'attached'});assert(await page.locator('#status').isHidden());assert.equal(await page.locator('#comment-input').inputValue(),'原生重载保留草稿');
   await page.evaluate(async()=>{window.__cancelPick=false;await(await navigator.storage.getDirectory()).removeEntry('review.docx');});
   await page.locator('#reload-preview').click();await ready(page);await page.locator('#status').filter({hasText:'找不到'}).waitFor();
@@ -109,7 +109,7 @@ try {
   const pairData=JSON.parse(await readFile(beforePair,'utf8'));pairData.annotations[0].comment='轻量 JSON 配对恢复后的批注';
   const linkedJSON=path.join(temp,'linked-pair.json');await writeFile(linkedJSON,JSON.stringify(pairData));
   await page.locator('#file-input').setInputFiles(linkedJSON);await ready(page);await page.locator('#pair-source').waitFor({state:'visible'});
-  await page.locator('#open-button').click();await ready(page);await page.locator('#pair-source').waitFor({state:'hidden'});
+  await page.locator('#pair-source-button').click();await ready(page);await page.locator('#pair-source').waitFor({state:'hidden'});
   assert.equal(await page.locator('.annotation-comment').textContent(),'轻量 JSON 配对恢复后的批注');
   console.log('PASS linked folder: canceled picker and missing source keep workspace; native same-folder DOCX honors pending JSON annotations');
   const light=await exported(page,'annotations','paired.review.json');

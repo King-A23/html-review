@@ -20,6 +20,10 @@
   let recoveryKey = 'workspace:' + workspaceUrl.href;
   let resumeKey = 'html-review.resume:' + recoveryKey;
   const guideKey = 'html-review.guide-dismissed';
+  const composerKey = 'html-review.composer-collapsed';
+  const mobileLayout = matchMedia('(max-width:760px)');
+  let composerCollapsed = false;
+  try { composerCollapsed = localStorage.getItem(composerKey) === 'true'; } catch (_) {}
   const labels = {text: '文字', element: '元素', region: '区域', page: '单页'};
   const wholeTarget = target => target.scope === 'whole-document' || (!target.pdf && !target.pptx && target.kind === 'page' && !target.selector);
   const targetLabel = target => target.kind === 'page' && wholeTarget(target) ? '整体' : labels[target.kind];
@@ -118,6 +122,18 @@
     try { const signal = JSON.parse(event.newValue); if (signal.key === recoveryKey) { if (signal.action === 'saved') refreshAvailableRecovery(); else if (['clear','cleared'].includes(signal.action)) pauseRecovery(signal.action === 'cleared'); } } catch (_) {}
   });
 
+  function showRecoveryBanner(record) {
+    cachedSession = record;
+    const file = document.createElement('bdi');
+    file.textContent = file.title = record.data.source.name;
+    const saved = document.createElement('time');
+    saved.dateTime = record.savedAt;
+    saved.textContent = new Date(record.savedAt).toLocaleString();
+    $('recovery-description').replaceChildren('本机恢复记录', file, saved);
+    $('recovery-banner').hidden = false;
+    autosaveStatus('发现本机恢复记录，可选择继续');
+  }
+
   async function refreshAvailableRecovery() {
     await bootPromise;
     if (data || busy || pendingLight || !persistenceReady) return;
@@ -126,10 +142,7 @@
       if (!record || data || busy || pendingLight) return;
       await validateSession(record);
       if (data || busy || pendingLight || (cachedSession && Date.parse(cachedSession.savedAt) >= Date.parse(record.savedAt))) return;
-      cachedSession = record;
-      $('recovery-description').textContent = `本机有 ${record.data.source.name} 的恢复记录（${new Date(record.savedAt).toLocaleString()}）。`;
-      $('recovery-banner').hidden = false;
-      autosaveStatus('发现本机恢复记录，可选择继续');
+      showRecoveryBanner(record);
     } catch (_) { /* A later successful save can notify this empty workspace again. */ }
   }
 
@@ -146,20 +159,26 @@
     const missing = unique.filter(warning => warning.startsWith('未附带本地资源：')).length;
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = missing ? `缺少 ${missing} 项本地资源` : `${unique.length} 项预览提示`;
-    details.append(summary);
+    const title = missing ? `缺少 ${missing} 项本地资源` : `${unique.length} 项预览提示`;
+    summary.title = title;
+    summary.setAttribute('aria-label', title);
+    summary.innerHTML = window.HRUI.icon('warning');
+    summary.append(String(unique.length));
+    const panel = textNode('div', 'warning-panel', '');
+    panel.append(textNode('strong', '', title));
+    details.append(summary, panel);
     if (missing) {
       const help = document.createElement('p');
       help.textContent = '只打开 HTML 不会读取旁边的图片、样式等文件。请选择包含当前 HTML 和资源的文件夹，再选择对应入口。';
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = '导入资源文件夹';
-      button.addEventListener('click', () => openDirectory());
-      details.append(help, button);
+      button.addEventListener('click', () => { details.open = false; openDirectory(); });
+      panel.append(help, button);
     }
     const list = document.createElement('ul');
     for (const warning of unique) { const item = document.createElement('li'); item.textContent = warning; list.append(item); }
-    details.append(list);
+    panel.append(list);
     box.append(details);
   }
   function setBusy(value) {
@@ -237,7 +256,7 @@
     if(hasSearch(data)) {try {(isPptx(data) ? core.validatePptxTarget : isPdf(data) ? core.validatePdfTarget : core.validateDocxTarget)(target);} catch(error) {pendingTarget=null;$('target-preview').hidden=true;send('clear-focus');updateEditor();note(error.message,true);return;} }
     autosavePaused = false;
     pendingTarget = target;
-    if (!wholeTarget(target)) setComposerOpen(true);
+    if (!wholeTarget(target) && !restoringSession) setComposerOpen(true);
     draftTargetChanged = true;
     $('target-preview').hidden = wholeTarget(target);
     $('target-preview').dataset.expanded = 'false';
@@ -254,13 +273,14 @@
     if (target.kind === 'page' && ['page','single-page'].includes(target.scope)) { $('page-select').value = String(target.pageIndex); window.HRUI.syncSelect('page-select'); }
     updateEditor();
   }
-  function setComposerOpen(open) {
+  function setComposerOpen(open, motion = true) {
     const button = $('composer-toggle');
+    button.querySelector('.fold-label').textContent = open ? '收起' : '展开';
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', open ? '收起编辑区' : '展开编辑区');
     button.title = button.getAttribute('aria-label');
     document.querySelector('.editor-section').dataset.collapsed = String(!open);
-    window.HRUI.disclose($('composer-content'), open);
+    window.HRUI.disclose($('composer-content'), open, motion);
   }
   function updateEditor(persistDraft = true) {
     $('handoff-button').hidden = !data?.annotations.length;
@@ -296,6 +316,7 @@
     const editingNumber=editingId ? data.annotations.findIndex(item=>item.id===editingId)+1 : 0;
     const editorTitle = draftFollowUp ? '继续讨论' : draftIntent === 'discussion' ? (editingId ? '编辑讨论' : '发起讨论') : '编辑批注';
     $('editor-title').textContent = editingId ? `${editorTitle} · ${String(editingNumber).padStart(2,'0')}` : draftIntent === 'discussion' ? editorTitle : '添加批注';
+    $('sheet-title').textContent = $('editor-title').textContent;
     document.querySelector('.editor-section').dataset.state=editingId ? 'editing' : 'new';
     document.querySelector('.editor-section').dataset.hasDraft=String(Boolean($('comment-input').value));
     $('cancel-edit').textContent=draftFollowUp ? '取消追问' : editingId ? '取消编辑' : '清空草稿';
@@ -313,7 +334,12 @@
     const key = JSON.stringify([label, editingId, target && targetText(target).slice(0,600)]);
     if (key !== lastScopeKey) { lastScopeKey = key; if (data && previewReady) window.HRUI.scopeChanged(badge, target && !wholeTarget(target) ? $('target-preview') : null); }
   }
-  function clearEditor(afterSave = false) {
+  // The preview may already have received the next mouseup by the time a
+  // save or a request to reselect reaches its message queue.
+  function clearAcknowledgedSelection() {
+    send('clear-selection', isPdf(data) ? {} : {throughSelectionSerial:latestSelectionSerial});
+  }
+  function clearEditor(preserveNewSelection = false) {
     pendingTarget = null;
     $('page-select').value = ''; window.HRUI.syncSelect('page-select');
     editingId = null;
@@ -324,7 +350,8 @@
     draftTargetChanged = false;
     $('comment-input').value = '';
     $('target-preview').hidden = true;
-    send('clear-selection',afterSave && !isPdf(data) ? {throughSelectionSerial:latestSelectionSerial} : {});
+    if (preserveNewSelection) clearAcknowledgedSelection();
+    else send('clear-selection');
     if (data && mode === 'browse') setTarget(pageTarget());
     draftTargetChanged = false;
     updateEditor();
@@ -349,12 +376,30 @@
     $('entry-label').hidden = true;
     $('entry-select').replaceChildren();
   }
+  // The same controls move between the toolbar and the overflow panel. Restored
+  // HTML copies may have been exported from a different viewport.
+  function arrangeTools() {
+    const compact = mobileLayout.matches && workspace.classList.contains('has-document');
+    const toolbar = document.querySelector('.preview-toolbar');
+    const container = compact ? $('mobile-tools') : toolbar;
+    if ($('reading-tools').parentNode !== container) {
+      container.insertBefore($('reading-tools'), compact ? null : $('sidebar-toggle'));
+    }
+    const settings = compact ? $('mobile-tools') : $('settings-slot');
+    if ($('settings-button').parentNode !== settings) settings.append($('settings-button'));
+    const online = document.querySelector('.app-header .online-bar[data-site-only]');
+    if (online) {
+      const slot = document.querySelector(compact ? '#backup-menu .backup-panel' : '.app-header .header-actions');
+      if (online.parentNode !== slot) slot.insertBefore(online, compact ? null : slot.firstChild);
+    }
+  }
   function renderSource() {
     const docx = isDocx(data), pdf = isPdf(data);
     if (!workspace.classList.contains('has-document')) {
-      $('header-files').append($('open-button'), $('folder-button'));
+      $('header-files').append($('open-button'), $('folder-button'), $('workspaces-button'));
       workspace.classList.add('has-document');
     }
+    arrangeTools();
     layout?.refresh();
     $('format-note').hidden = !docx && !pdf;
     $('format-note').textContent = pdf ? 'PDF 按实际页面预览，可选择文字、区域、单页或整体。扫描页可使用区域批注。' : docx ? 'Word 内容预览：可以批注文字、表格和图片；排版可能与 Word 不同。' : '';
@@ -368,7 +413,11 @@
     document.querySelectorAll('[data-docx-hide]').forEach(node=>node.hidden=docx);
     $('source-name').title = data.source.name;
     $('document-type').textContent = isPptx(data) ? 'PPTX' : pdf ? 'PDF' : docx ? 'WORD' : 'HTML';
-    $('preview-label').textContent = data.source.name;
+    const suffix = data.source.name.match(/\.[^.]{1,8}$/)?.[0] || '';
+    $('preview-label').textContent = data.source.name.slice(0, data.source.name.length - suffix.length);
+    $('file-suffix').textContent = suffix;
+    $('file-full-name').textContent = data.source.name;
+    $('backup-menu').querySelector('summary').setAttribute('aria-label', data.source.name + '，文件与保存副本');
     document.title = data.source.name + (workspaceId ? ' · 工作区 ' + workspaceId.slice(0, 6) : '') + ' · HTML Review';
     $('welcome').hidden = true;
     frame.hidden = pdf || isPptx(data);
@@ -412,6 +461,12 @@
     list.replaceChildren();
     const annotations = data?.annotations || [];
     $('annotation-count').textContent = annotations.length;
+    document.querySelector('.annotations-section').dataset.empty = String(!annotations.length);
+    if (!annotations.length && !$('search-field').hidden) {
+      $('annotation-search').value = '';
+      $('search-field').hidden = true;
+      $('annotation-search-toggle').setAttribute('aria-expanded', 'false');
+    }
     $('sidebar-rail-count').textContent = annotations.length;
     $('mobile-annotation-count').textContent=annotations.length;
     if (!annotations.some(item=>item.id===activeAnnotationId)) activeAnnotationId=null;
@@ -428,7 +483,7 @@
     const query = normalizeSearch($('annotation-search').value.trim());
     $('annotation-search-clear').hidden = !query;
     $('annotation-search-status').hidden = !query;
-    if (!annotations.length) { list.append(annotationEmpty('还没有批注\n写下整体意见，或选中正文中的一处开始。','开始写批注',startOpinion)); $('annotation-search-status').textContent=query ? '没有找到匹配的批注' : ''; updateAnnotationNavigation(); return; }
+    if (!annotations.length) { list.append(annotationEmpty('还没有批注\n写下整体意见，或选中原文再批注。','开始写批注',startOpinion)); $('annotation-search-status').textContent=query ? '没有找到匹配的批注' : ''; updateAnnotationNavigation(); return; }
     annotations.forEach((annotation, index) => {
       const discussion = isDiscussion(annotation);
       const awaitingReply = discussion && core.discussionAwaitingReply(annotation);
@@ -618,7 +673,10 @@
   }
   function renderLocationReview() {
     renderResultReview();
-    if (!locationReview || !data) { $('reload-review').hidden = true; return; }
+    if (!locationReview || !data) {
+      $('reload-review').hidden = $('review-attention').hidden = $('review-retry').hidden = true;
+      return;
+    }
     $('reload-review').hidden = locationReview.dismissed;
     const pending = data.annotations.filter(annotation => core.annotationStatus(annotation) === 'open');
     const counts = {exact:0,fallback:0,ambiguous:0,missing:0};
@@ -636,6 +694,7 @@
     $('reload-review-detail').textContent = locationReview.checking ? '正在核对待处理意见，检查不会改变选区、草稿或完成状态。' :
       [counts.missing ? `无法确认 ${counts.missing} 条（原文可能被修改或删除）` : '',counts.ambiguous ? `多处候选 ${counts.ambiguous} 条` : '',counts.fallback ? `通过原文找到 ${counts.fallback} 条，需核对` : '', checked < pending.length ? `${pending.length-checked} 条尚未检查，可重试或手动定位` : ''].filter(Boolean).join('；') || '待处理意见的位置已匹配。已完成批注保留作记录，不再检查旧目标。';
     $('review-attention').hidden = !attention;
+    $('review-attention').textContent = '查看 ' + attention + ' 条需确认位置的批注';
     $('review-retry').hidden = locationReview.checking || checked === pending.length;
     $('review-retry').disabled = busy || !previewReady;
   }
@@ -751,7 +810,7 @@
       discussions.total ? `讨论待回复 ${discussions.waiting} · 已回复 ${discussions.answered}` : ''].filter(Boolean).join(' · ');
     if ($('result-review-summary').textContent !== summary) $('result-review-summary').textContent = summary;
     $('result-review-help').textContent=help;
-    $('workflow-primary').hidden=stage==='read-return' || stage==='review';
+    $('workflow-primary').hidden=!['annotate','discussion'].includes(stage);
     $('workflow-primary').textContent=label;$('workflow-primary').dataset.action=action;$('workflow-primary').disabled=busy || !previewReady;
     $('result-review-reload').hidden=stage!=='read-return';$('result-review-reload').disabled=busy || !data;
     const pptxCopyToReview=isPptx(data) && stage==='handoff' && changes.some(item=>item.target.pptx?.sourceSha256!==data.source.sha256);
@@ -759,6 +818,18 @@
     $('workflow-discussions').hidden=!discussions.hasReplies || stage==='discussion';
     $('workflow-return').hidden=!annotations.length;$('workflow-return').disabled=busy;
     $('handoff-button').classList.remove('primary');
+    $('document-stale').hidden = !data || !workflow.needsDocument;
+    // Keep one primary action visible. All other available commands remain in More.
+    const primary = {
+      handoff:'handoff-button', prepared:'workflow-return', 'read-return':'result-review-reload',
+      review:'result-review-start', discussion:'workflow-primary', draft:'handoff-button'
+    }[stage];
+    const button = primary && !$(primary).hidden ? $(primary) : null;
+    const slot = $('stage-action');
+    if (slot.firstElementChild !== button) {
+      if (slot.firstElementChild) $('stage-options').prepend(slot.firstElementChild);
+      if (button) slot.append(button);
+    }
     updateGuide();renderReturnSteps();
   }
   function renderReturnSteps() {
@@ -1030,7 +1101,7 @@
     updateEditor();
     queueAutosave();
     if (resultError) note('预览已更新；agent 处理结果未导入：' + resultError + '。原批注和草稿已保留。', true);
-    else note('');
+    else note(changed ? '已读取新版本，批注和草稿已保留。' : '已重新读取文档，原文件和资源内容未变化。');
   }
   async function importSelectedFile(file, handle = null, reloading = false) {
     if (reloading && file.name !== data.source.name) throw new Error(`请选择当前原文件 ${data.source.name}，批注和草稿已保留。`);
@@ -1295,9 +1366,9 @@
     reselect(state, comment) {
       const source=promotionSource(state);
       if (!source || !comment) return false;
-      clearEditor(); draftDiscussionSource=source;
+      clearEditor(true); draftDiscussionSource=source;
       pendingTarget=null; $('target-preview').hidden=true; $('comment-input').value=comment;
-      send('clear-selection');send('clear-focus');
+      send('clear-focus');
       const kind=state.annotation.kind;
       setMode(kind==='region' && isPdf(data) ? 'element' : kind);
       layout.selecting();updateEditor();
@@ -1356,6 +1427,12 @@
     manualLocationRequests.delete(annotation.id);
     guideAnnotated = true;
     markDirty(); clearEditor(true); renderAnnotations();
+    if (!existing) {
+      const list = $('annotation-list');
+      const last = list.lastElementChild;
+      if (last?.dataset.annotationId === annotation.id) list.scrollTop = list.scrollHeight;
+      if (mode === 'browse' && !$('composer-content').hidden) $('comment-input').focus({preventScroll:true});
+    }
     startLocationReview();
     if (source && !existing) revealRequirement(annotation);
     note(targetChanged ? '新位置已保存。' : isDiscussion(annotation) ? (existing ? '讨论已更新。' : '讨论已保存。') : existing ? '批注已更新。' : '批注已添加。');
@@ -1628,7 +1705,7 @@
     draftFollowUp = false;
     $('comment-input').value = annotation.comment;
     pendingTarget = null; draftTargetChanged = false;
-    $('target-preview').hidden = true; send('clear-selection'); send('clear-focus');
+    $('target-preview').hidden = true; clearAcknowledgedSelection(); send('clear-focus');
     setMode(annotation.kind === 'page' ? 'page' : annotation.kind === 'region' && isPdf(data) ? 'element' : annotation.kind);
     updateEditor(); renderAnnotations();
     layout.reading();
@@ -1661,6 +1738,10 @@
     for(const selector of ['#pdf-search-bar','#pdf-scan-guide','#location-preview-bar','#result-review'])copy.querySelector(selector).hidden=true;
     for(const selector of ['#location-candidates','#location-original','#location-original-context','#location-opinion','#location-review-status','#location-preview-label','#location-feedback','#result-review-position','#result-review-summary'])copy.querySelector(selector).replaceChildren();
     copy.querySelector('#backup-menu').removeAttribute('open');
+    copy.querySelector('#recovery-menu').removeAttribute('open');
+    copy.querySelector('#search-field').hidden = true;
+    copy.querySelector('#annotation-search-toggle').setAttribute('aria-expanded','false');
+    for (const id of ['document-stale','review-attention','review-retry']) copy.querySelector('#'+id).hidden = true;
     copy.querySelector('.backup-panel').removeAttribute('aria-hidden');
     copy.querySelector('#pdf-controls').hidden=true; copy.querySelector('#pdf-cancel-search').hidden=true;
     copy.querySelector('#preview-width').closest('.select-field')?.removeAttribute('hidden');
@@ -1687,6 +1768,7 @@
     copy.querySelector('#composer-toggle').setAttribute('aria-expanded','true');
     copy.querySelector('#composer-toggle').setAttribute('aria-label','收起编辑区');
     copy.querySelector('#composer-toggle').title='收起编辑区';
+    copy.querySelector('.fold-label').textContent='收起';
     copy.querySelector('.editor-section').dataset.collapsed='false';
     copy.querySelector('.editor-section').dataset.hasDraft='false';
     copy.querySelector('#review-progress').textContent = '意见与处理记录';
@@ -1725,6 +1807,7 @@
     copy.querySelector('#reload-review').hidden = true;
     for (const selector of ['#reload-review-summary','#reload-review-detail']) copy.querySelector(selector).textContent = '';
     copy.querySelector('#recovery-banner').hidden = true;
+    copy.querySelector('#recovery-description').replaceChildren();
     copy.querySelector('#onboarding-card').hidden = true;
     copy.querySelector('#drop-overlay').hidden = true;
     copy.querySelector('#entry-select').replaceChildren();
@@ -1830,6 +1913,7 @@
   function autosaveStatus(message, error = false) {
     $('autosave-state').textContent = message;
     $('autosave-state').classList.toggle('error', error);
+    $('autosave-state').dataset.phase = error ? 'error' : autosavePhase;
     $('clear-recovery').disabled = !persistenceReady || busy || (!data && !cachedSession);
     $('retry-recovery').hidden = !error;
   }
@@ -2006,6 +2090,8 @@
     workspace.classList.remove('has-document');
     $('welcome-open').append($('open-button'));
     document.querySelector('.welcome-footer').append($('folder-button'));
+    $('welcome-files').append($('workspaces-button'));
+    arrangeTools();
     $('welcome').hidden = false;
     frame.hidden = true;
     document.title = 'HTML Review · 本地文档审阅';
@@ -2041,10 +2127,7 @@
         else showEmptyWorkspace();
         restoringSession = false;
         if (recovered && sameSource && currentCopy) {
-          cachedSession = recovered;
-          $('recovery-description').textContent = `本机有 ${recovered.data.source.name} 的恢复记录（${new Date(recovered.savedAt).toLocaleString()}）。`;
-          $('recovery-banner').hidden = false;
-          autosaveStatus('发现本机恢复记录，可选择继续');
+          showRecoveryBanner(recovered);
         } else if (persistenceReady) autosaveStatus(data ? '自动恢复已就绪' : '自动恢复：等待打开文件');
       }
     } catch (error) { note(error.message || '无法恢复工作区。', true); }
@@ -2075,9 +2158,8 @@
       persistenceReady = true; needsEpochRefresh = false;
       if (data) { autosavePaused = false; queueAutosave(); }
       else if (recovered) {
-        await validateSession(recovered); cachedSession = recovered;
-        $('recovery-description').textContent = `本机有 ${recovered.data.source.name} 的恢复记录（${new Date(recovered.savedAt).toLocaleString()}）。`;
-        $('recovery-banner').hidden = false; autosaveStatus('发现本机恢复记录，可选择继续');
+        await validateSession(recovered);
+        showRecoveryBanner(recovered);
       } else autosaveStatus('自动恢复：等待打开文件');
     } catch (_) { autosaveStatus('本机恢复仍不可用，请下载副本保留修改', true); }
   }
@@ -2173,6 +2255,13 @@
     const dialog = document.querySelector('dialog[open]');
     if (dialog) { if (action === 'escape') window.HRUI.closeDialog(dialog); return; }
     if(action==='escape' && $('backup-menu').open){window.HRUI.closeBackup();return;}
+    if (action === 'escape' && workflowDetailsOpen) {
+      workflowDetailsOpen = false; updateGuide(); $('workflow-details-toggle').focus(); return;
+    }
+    if (action === 'escape') {
+      const open = document.querySelector('#warnings details[open], #recovery-menu[open]');
+      if (open) { open.open = false; open.querySelector('summary').focus(); return; }
+    }
     if (busy) return;
     if (action==='escape' && layout.closeMobile())return;
     if (action === 'help') { window.HRUI.openSettings('shortcuts'); return; }
@@ -2346,7 +2435,7 @@
     handoffStatus('交接包已下载。');
   }, handoffStatus));
   $('backup-menu').querySelector('summary').addEventListener('click',event=>{event.preventDefault();if(!$('backup-menu').open && $('export-format').value==='annotations'){$('export-format').value='html';updateExportFormat();}window.HRUI.toggleBackup();});
-  document.addEventListener('click',event=>{if(!$('backup-menu').contains(event.target) && !event.target.closest('.select-popover'))window.HRUI.closeBackup();});
+  $('header-files').addEventListener('click', () => window.HRUI.closeBackup(true), true);
   $('pdf-prev-page').addEventListener('click',()=>window.HRPdf.goToPage(Math.max(1,Number($('pdf-page-number').value)-1)));
   $('pdf-next-page').addEventListener('click',()=>window.HRPdf.goToPage(Math.min(Number($('pdf-page-number').max)||1,Number($('pdf-page-number').value)+1)));
   $('pdf-page-number').addEventListener('change',()=>window.HRPdf.goToPage(Number($('pdf-page-number').value)));
@@ -2406,6 +2495,7 @@
   });
   $('entry-select').addEventListener('change', async event => {
     const path = event.target.value;
+    window.HRUI.closeBackup();
     if (!confirmDiscard()) { event.target.value = currentEntryPath; return; }
     await run(async () => { try { await openFolderEntry(path); } catch (error) { $('entry-select').value = currentEntryPath; throw error; } });
   });
@@ -2474,14 +2564,33 @@
   $('annotation-previous').addEventListener('click',()=>moveAnnotation(-1));
   $('annotation-next').addEventListener('click',()=>moveAnnotation(1));
   $('annotation-filter').addEventListener('change', renderAnnotations);
+  function toggleSearch(open) {
+    $('search-field').hidden = !open;
+    $('annotation-search-toggle').setAttribute('aria-expanded', String(open));
+    if (!open) { $('annotation-search').value = ''; renderAnnotations(); }
+    $(open ? 'annotation-search' : 'annotation-search-toggle').focus({preventScroll:true});
+  }
+  $('annotation-search-toggle').addEventListener('click', () => toggleSearch($('search-field').hidden));
   $('annotation-search').addEventListener('input', renderAnnotations);
   $('annotation-search').addEventListener('keydown', event => {
-    if(event.key==='Escape' && $('annotation-search').value){event.preventDefault();event.stopPropagation();$('annotation-search').value='';renderAnnotations();}
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!$('annotation-search').value) return toggleSearch(false);
+    $('annotation-search').value = '';
+    renderAnnotations();
   });
   $('annotation-search-clear').addEventListener('click',()=>{$('annotation-search').value='';renderAnnotations();$('annotation-search').focus({preventScroll:true});});
-  $('composer-toggle').addEventListener('click',()=>setComposerOpen($('composer-toggle').getAttribute('aria-expanded')!=='true'));
+  $('composer-toggle').addEventListener('click',()=>{
+    composerCollapsed = $('composer-toggle').getAttribute('aria-expanded') === 'true';
+    setComposerOpen(!composerCollapsed);
+    try { localStorage.setItem(composerKey,String(composerCollapsed)); } catch (_) {}
+  });
   $('mobile-write').addEventListener('click',()=>setComposerOpen(true));
-  matchMedia('(max-width:760px)').addEventListener('change',event=>{if(event.matches)setComposerOpen(true);});
+  mobileLayout.addEventListener('change', () => {
+    arrangeTools();
+    setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
+  });
   $('reading-return').addEventListener('click',returnToAnnotations);
   $('reading-expand').addEventListener('click',()=>window.HRUI.reflow($('reading-context'),()=>setReadingExpanded($('reading-expand').getAttribute('aria-expanded')!=='true')));
   $('reading-previous').addEventListener('click',()=>moveAnnotation(-1));
@@ -2497,8 +2606,25 @@
     try { await navigator.clipboard.writeText($('agent-task-text').value); handoffStatus('已复制任务。'); rememberHandoff(stamp); }
     catch (_) { $('task-details').open = true; $('agent-task-text').focus(); $('agent-task-text').select(); handoffStatus('已选中，请按 Ctrl / ⌘ + C 复制。', true); }
   });
-  document.addEventListener('pointerdown',event=>{if($('result-review').dataset.expanded==='true' && !event.target.closest('#result-review,dialog')){workflowDetailsOpen=false;updateGuide();}});
-  window.addEventListener('blur',()=>{if(document.activeElement===frame && $('result-review').dataset.expanded==='true'){workflowDetailsOpen=false;updateGuide();}});
+  function dismissPanels(target) {
+    if ($('backup-menu').open && !target.closest('#backup-menu,dialog,.select-popover')) window.HRUI.closeBackup();
+    if (workflowDetailsOpen && !target.closest('#result-review,dialog,.select-popover')) {
+      workflowDetailsOpen=false;updateGuide();
+    }
+    for (const details of document.querySelectorAll('#warnings details[open], #recovery-menu[open]')) {
+      if (!details.contains(target)) details.open = false;
+    }
+  }
+  document.addEventListener('pointerdown', event => dismissPanels(event.target));
+  document.addEventListener('focusin', event => dismissPanels(event.target));
+  $('result-review').addEventListener('click',event=>{
+    if (event.target.closest('#stage-options button,#stage-action button,#settings-button,#reload-preview')) {
+      workflowDetailsOpen=false;updateGuide();
+    }
+  },true);
+  window.addEventListener('blur', () => {
+    if (document.activeElement === frame) dismissPanels(frame);
+  });
   $('workflow-details-toggle').addEventListener('click', () => { workflowDetailsOpen = $('workflow-details-toggle').getAttribute('aria-expanded') !== 'true'; if (!workflowDetailsOpen && !guideDismissed) { guideDismissed = true; try { localStorage.setItem(guideKey,'true'); } catch (_) {} } updateGuide(); });
   $('target-summary-toggle').addEventListener('click', () => {
     const expanded = $('target-summary-toggle').getAttribute('aria-expanded') !== 'true';
@@ -2509,13 +2635,25 @@
     });
   });
   $('onboarding-dismiss').addEventListener('click', () => { workflowDetailsOpen = null; guideDismissed = true; try { localStorage.setItem(guideKey, 'true'); } catch (_) {} updateGuide(); });
-  $('restart-guide').addEventListener('click', () => { workflowDetailsOpen = true; guideDismissed = false; try { localStorage.removeItem(guideKey); } catch (_) {} window.HRUI.closeDialog($('settings-dialog')); updateGuide(); });
+  $('restart-guide').addEventListener('click', () => {
+    guideDismissed = false;
+    try { localStorage.removeItem(guideKey); } catch (_) {}
+    $('settings-dialog').addEventListener('close', () => {
+      workflowDetailsOpen = Boolean(data);
+      updateGuide();
+      if (data) $('workflow-details-toggle').focus({preventScroll: true});
+    }, {once: true});
+    window.HRUI.closeDialog($('settings-dialog'));
+  });
   $('recover-session').addEventListener('click', () => run(async () => { const record = cachedSession; if (record && (!data || confirmDiscard())) await restoreSession(record); }));
   $('discard-session').addEventListener('click', () => run(clearRecovery));
-  $('clear-recovery').addEventListener('click', () => run(clearRecovery));
+  $('clear-recovery').addEventListener('click', () => {
+    $('recovery-menu').open = false;
+    $('recovery-menu').querySelector('summary').focus({preventScroll:true});
+    if (confirm('清除本机恢复记录？当前窗口的文档和批注仍会保留。')) run(clearRecovery);
+  });
   $('retry-recovery').addEventListener('click', () => run(retryRecovery));
   window.addEventListener('keydown', event => {
-    if(event.key==='Escape' && event.target===$('annotation-search') && $('annotation-search').value){event.preventDefault();event.stopPropagation();$('annotation-search').value='';renderAnnotations();return;}
     if(event.key==='Escape' && event.target===$('sidebar-resizer') && workspace.classList.contains('is-resizing')) return;
     const editable = event.composedPath().some(node => node instanceof Element && (node.matches('input,textarea,select') || node.isContentEditable));
     if (event.key !== 'Escape' && event.composedPath().some(node => node instanceof Element && node.matches('[role=combobox],[role=option]'))) return;
@@ -2533,6 +2671,8 @@
   // Exports carry the runtime, not transient DOM. Rehydrate only validated data.
   layout=window.HRWorkspaceLayout.mount({workspace,sidebar:$('review-sidebar'),separator:$('sidebar-resizer'),toggles:[$('sidebar-toggle'),$('sidebar-rail-toggle')],mobileDock:$('mobile-dock'),mobileButtons:{reading:$('mobile-reading'),editor:$('mobile-write'),list:$('mobile-annotations'),close:$('mobile-panel-close')},onChange:queueAutosave});
   restoreSidebarPosition(); updateExportFormat(); resetFolder(); clearEditor(); setMode('browse'); applyWidth();
+  arrangeTools();
+  setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.removeAttribute('open');
   bootPromise = initialize();
   if (window.HRDesktop) {

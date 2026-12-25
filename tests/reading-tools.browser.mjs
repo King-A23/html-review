@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {createDocxFixture} from './docx-fixtures.mjs';
 import {writePdfFixture} from './pdf-fixtures.mjs';
-import {ensureBackup,openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup,openAnnotationData, revealCommand} from './backup-ui.mjs';
 import {waitPreviewLayout} from './preview-layout.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const channel=process.env.BROWSER_CHANNEL || 'chrome';
@@ -68,7 +68,7 @@ try{
   }
   checks.push(type+': 320/390/760px and 600×400px search, visible close, no overflow and unobstructed reading after selection');
   await page.setViewportSize({width:390,height:844});await waitPreviewLayout(page);await page.locator('#mobile-annotations').click();await page.locator('.empty-list button').click();assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'editor');assert(await page.locator('#comment-input').evaluate(n=>n===document.activeElement));await page.locator('#comment-input').fill('阅读工具改进不应影响原始文件和批注协议。');await page.locator('#save-button').click();
-  await page.locator('#mobile-annotations').click();await page.locator('#annotation-search').fill('没有这条批注');await page.locator('.empty-list button').click();assert.equal(await page.locator('.annotation-card').count(),1);assert.equal(await page.locator('#annotation-search').inputValue(),'');assert.equal(await page.locator('#annotation-filter').inputValue(),'all');
+  await page.locator('#mobile-annotations').click();await (await revealCommand(page, 'annotation-search')).fill('没有这条批注');await page.locator('.empty-list button').click();assert.equal(await page.locator('.annotation-card').count(),1);assert.equal(await page.locator('#annotation-search').inputValue(),'');assert.equal(await page.locator('#annotation-filter').inputValue(),'all');
   assert(await page.locator('#data-button').isHidden(),'technical data stays off the reading surface');await shot(type+'-mobile-list');
   const before=await readData();await page.locator('#mobile-reading').click();await openSearch();await search(query);await closeSearch();
   await ensureBackup(page);await page.locator('#export-format').selectOption('html');const pending=page.waitForEvent('download');await page.locator('#download-button').click();const copy=path.join(temp,type+'.review.html');await(await pending).saveAs(copy);

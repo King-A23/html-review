@@ -124,3 +124,22 @@
 .pptx-canvas[data-mode="element"] [data-hr-pptx-chart-hit] { pointer-events: auto !important; }
 .pptx-canvas[data-mode="element"] [data-hr-pptx-type="connector"] { pointer-events: none; }
 .pptx-canvas[data-mode="element"] .pptx-connector-hit { pointer-events: visibleStroke; }
+
+/* Fit to the available reader, independently of the current slide's aspect ratio. */
+#pptx-preview {align-self: stretch;}
+.pptx-toolbar {background: var(--soft); color: var(--ink); gap: 5px; padding: 8px 16px;}
+.pptx-toolbar :is(.pptx-page-number,.pptx-zoom) {
+  padding: 4px 8px; min-height: 34px; border: 1px solid var(--line); border-radius: var(--corner);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 13px;
+}
+.pptx-toolbar button {background: transparent; color: var(--ink); font-size: 13px; padding: 6px 10px;}
+.pptx-toolbar button:is(:hover,[aria-expanded=true]):enabled {color: var(--accent); background: var(--surface);}
+.pptx-toolbar span {white-space: nowrap; font-size: 12px;}
+.pptx-viewport {background: var(--reading-ground);}
+.pptx-thumbnail-preview {color-scheme: light; color: black; background: white;}
+.pptx-canvas {color: #000; color-scheme: light;}
+@media(max-width:760px) {
+  .pptx-toolbar {gap: 3px; padding: 5px 6px;}
+  .pptx-toolbar :is(.pptx-page-number,.pptx-zoom,button) {font-size: 12px; padding-inline: 4px; min-height: 36px;}
+  .pptx-page-number {width: 43px;}
+}

@@ -1,0 +1,107 @@
+/* Shared surface vocabulary. Light enters at the top left. The document never
+   inherits a filter, texture, light tint, or application color scheme. */
+:root {
+  --type-ui: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --type-micro: 500 11px/1.5 var(--display-mono);
+  --radius-key: min(var(--corner), 5px);
+  --radius-panel: max(10px, calc(var(--corner) + 3px));
+  --rim: rgb(255 255 255 / .68);
+  --glint: rgb(255 255 255 / .42);
+  --edge: color-mix(in srgb, var(--ink-strong) 15%, transparent);
+  --shade: #171b220f;
+  --depth: #12172812;
+  --edge-light: inset 0 1px 0 var(--rim), inset 1px 0 0 var(--glint);
+  --lifted: var(--edge-light), inset 0 -1px 0 var(--shade), 0 2px 3px var(--shade), 0 5px 15px -7px var(--depth);
+  --well: inset 0 1px 3px var(--shade), 0 1px 0 var(--glint);
+  --enamel: linear-gradient(150deg, color-mix(in srgb, var(--surface) 80%, white), var(--soft));
+  --glass: color-mix(in srgb, var(--surface) 94%, transparent);
+  --action-rim: inset 0 1px 0 #ffffff3d, inset 0 -1px 0 #0000001a;
+  --key-shadow: var(--edge-light), 0 2px 0 var(--edge), 0 2px 4px var(--shade);
+  --aura: color-mix(in srgb, var(--accent) 18%, transparent);
+  --snap: cubic-bezier(.17, .98, .26, 1.22);
+  --settle: cubic-bezier(.2, .76, .24, 1);
+  --spring-time: 430ms;
+  --glide-time: 230ms;
+  --frost: saturate(138%) blur(24px);
+  --grain: url("{{RASTER:night-grain}}");
+  --stars: url("{{RASTER:night-field}}");
+  --planet: url("{{RASTER:night-poster}}");
+  --memo: url("{{RASTER:night-note}}");
+  --insignia: url("{{RASTER:night-mark}}");
+}
+:root[data-appearance=night], [data-sample=night] {
+  --paper: #0b101c;
+  --surface: #161e30;
+  --soft: #202b40;
+  --reading-ground: #222b3e;
+  --ink-strong: #f3f6ff;
+  --ink-soft: #aebbd2;
+  --paper-line: #2c364b;
+  --control-line: #637897;
+  --accent: #91f5dc;
+  --accent-dark: #baffed;
+  --on-accent: #052c2b;
+  --selection: #183937;
+  --feedback-error: #ffaaa5;
+  --warning-ink: #ffcf92;
+  --shell-tint: #5d69ba;
+  --corner: 10px;
+  --rim: #e7f6ff24;
+  --glint: #cfe1ff0d;
+  --edge: #b8d3ff29;
+  --shade: #01030c52;
+  --depth: #0003128c;
+  --enamel: linear-gradient(155deg, #293349, #192234 60%, #172034);
+  --glass: #131c2ceb;
+  --panel-shadow: var(--edge-light), 0 1px 3px #01040bbb, 0 12px 32px -10px #020411a8, 0 32px 68px -24px #000514a1;
+  --night-bench: var(--grain), linear-gradient(135deg, #141d2e, #0d1524 45%, #0a101d 100%);
+  --night-lid: var(--grain), linear-gradient(107deg, #202c43a1, transparent 46%, #2c315238), linear-gradient(#111928, #0e1421);
+  --night-pit: linear-gradient(165deg, #0a101b, #0f1726 72%, #101827);
+  --night-action: linear-gradient(124deg, #d3fff2 0%, #a0fade 20%, #75e9d1 70%, #91e7f4 100%);
+  --action-rim: inset 0 1px 0 #ffffffc4, inset 0 -1px 0 #17435640, inset 0 0 0 1px #dcfff543;
+  --action-shadow: var(--action-rim), 0 2px 3px #02070d8a, 0 6px 22px -7px #47e6cc52;
+  --night-ledge: var(--edge-light), inset 0 -1px 0 var(--shade), 0 3px 10px var(--shade);
+  --cover-art: linear-gradient(116deg, #080e19, #0b1224 60%, #0e142b);
+  --mast: var(--planet);
+}
+
+/* A keycap, a recessed editor and an illuminated action have the same relative
+   elevations across appearances, including the paper and print variations. */
+.open-shortcut kbd, .save-key-hint kbd {
+  display: inline-grid; place-items: center; min-width: 22px; min-height: 21px; padding: 1px 5px;
+  font: 500 11px/1.2 var(--type-ui); letter-spacing: 0; color: var(--muted);
+  border: 1px solid var(--edge); border-radius: var(--radius-key);
+  background: var(--enamel); box-shadow: var(--key-shadow);
+}
+.save-key-hint {display: inline-flex; align-items: center; gap: 4px; letter-spacing: 0;}
+.touch-hint {display: none;}
+@media (any-pointer: coarse) and (not (any-pointer: fine)) {
+  .welcome-shortcut > span:not(.touch-hint), .editor-actions .save-key-hint {display: none;}
+  .welcome-shortcut .touch-hint {display: inline;}
+}
+:where(.mode-tabs,.annotation-intents,.annotation-search), #comment-input:not(:focus) {box-shadow: var(--well);}
+.mode-tabs .mode-indicator {box-shadow: var(--lifted);}
+.welcome-actions :is(#example-button,#open-button), #stage-action>button, #save-button, .backup-panel #download-button,
+:is(dialog,.recovery-banner) button.primary {position: relative; isolation: isolate; overflow: hidden;}
+@media (prefers-reduced-motion:no-preference) {
+  .mode-tabs .mode-indicator {transition: transform var(--spring-time) var(--snap), width var(--glide-time) var(--settle);}
+  .welcome-actions button, #stage-action>button, #save-button, .backup-panel #download-button, :is(dialog,.recovery-banner) button.primary {
+    transition: scale var(--spring-time) var(--snap), box-shadow var(--glide-time) var(--settle),
+      background-color var(--glide-time), border-color var(--glide-time), opacity .16s;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    :is(.welcome-actions button, #stage-action>button, #save-button, .backup-panel #download-button, :is(dialog,.recovery-banner) button.primary):enabled::after {
+      content: ""; position: absolute; z-index: -1; pointer-events: none;
+      inset: -30% 0; transform: translate3d(-100%,0,0) skewX(-24deg);
+      background: linear-gradient(90deg,transparent 16%,#fff1 34%,#ffffff59 52%,#fff1 58%,transparent 76%);
+    }
+    :is(.welcome-actions button, #stage-action>button, #save-button, .backup-panel #download-button, :is(dialog,.recovery-banner) button.primary):enabled:is(:hover,:focus-visible)::after {
+      transform: translate3d(100%,0,0) skewX(-24deg); transition: transform .78s var(--settle);
+    }
+    :is(.welcome-actions button, #stage-action>button):enabled [data-icon] {transition: translate var(--spring-time) var(--snap);}
+    #settings-button .icon {transition: rotate .56s var(--snap);}
+    #settings-button:hover .icon {rotate: 31deg;}
+    .empty-list-icon {transition: translate .57s var(--snap), rotate .68s var(--snap), filter var(--glide-time);}
+    .empty-list:is(:hover,:focus-within) .empty-list-icon {translate: 0 -4px; rotate: -4deg;}
+  }
+}

@@ -1,4 +1,4 @@
-import {openAnnotationData} from './backup-ui.mjs';
+import {openAnnotationData, clickCommand} from './backup-ui.mjs';
 /* Real Chromium filesystem handles + IndexedDB, with an isolated native filesystem fixture.
  * Picker UI is stubbed; all file reads, writes, directory enumeration and handle cloning are native.
  */
@@ -63,7 +63,7 @@ try {
   await nativeWrite(page, 'index.html', '<!doctype html><h1>其他入口</h1>');
   await nativeWrite(page, 'assets/theme.css', '#summary{color:rgb(10,20,30)}');
   await nativeWrite(page, 'assets/chart.svg', svg('red'));
-  await page.locator('#open-button').click(); await ready(page);
+  await clickCommand(page, 'open-button'); await ready(page);
   await preview(page).locator('#summary').waitFor();
   await page.locator('#comment-input').fill('保留这条整体修改意见');
   await page.locator('#save-button').click();
@@ -72,17 +72,22 @@ try {
   await preview(page).locator('#summary').click();
   await page.locator('#target-text').filter({hasText: '报告版本 1'}).waitFor();
   await page.locator('#comment-input').fill('未保存的草稿');
+  const refresh = page.getByRole('button', {name: '刷新预览', exact: true});
+  assert.equal(await refresh.innerText(), '刷新预览');
   await nativeWrite(page, 'report.html', html(2));
-  await page.locator('#reload-preview').click(); await ready(page);
+  await refresh.click(); await ready(page);
   await preview(page).locator('#summary').filter({hasText: '报告版本 2'}).waitFor();
   assert.equal(await page.locator('#annotation-count').textContent(), '1');
   assert.equal(await page.locator('#comment-input').inputValue(), '未保存的草稿');
   assert.equal((await page.evaluate(() => window.__pickerCounts)).file, 1);
   assert.equal(await page.locator('[data-mode=element]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#target-text').textContent(), '报告版本 1');
+  assert.match(await page.locator('#operation-announcement').textContent(), /已读取新版本/);
+  await refresh.click(); await ready(page);
+  assert.match(await page.locator('#operation-announcement').textContent(), /原文件和资源内容未变化/);
   console.log('PASS single file: fresh native getFile() reads changed contents without another picker; annotations and draft survive');
 
-  await page.locator('#folder-button').click(); await ready(page);
+  await clickCommand(page, 'folder-button'); await ready(page);
   assert.equal(await page.locator('#entry-select').inputValue(), 'report.html');
   assert.equal(await page.locator('#annotation-count').textContent(), '1');
   assert.equal(await page.locator('#comment-input').inputValue(), '未保存的草稿');
@@ -168,7 +173,7 @@ try {
   assert.equal(await migrated.locator('#comment-input').inputValue(), '旧工作区草稿');
   console.log('PASS legacy migration: first reload associates the original folder; later reloads require no picker and keep annotations and draft');
   await migrated.evaluate(() => { window.showOpenFilePicker = async () => { throw new DOMException('cancelled', 'AbortError'); }; });
-  await migrated.locator('#open-button').click(); await ready(migrated);
+  await clickCommand(migrated, 'open-button'); await ready(migrated);
   assert.match(await migrated.locator('#status').textContent(), /已取消选择/);
   assert.equal(await migrated.locator('#comment-input').inputValue(), '旧工作区草稿');
   await legacy.close();

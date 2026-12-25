@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {waitPreviewLayout} from './preview-layout.mjs';
-import {ensureBackup, openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup, openAnnotationData, revealCommand} from './backup-ui.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const executablePath=process.env.BROWSER_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
@@ -26,7 +26,7 @@ async function settle(){
 async function ready(){await page.waitForFunction(()=>!document.getElementById('open-button').disabled);await page.locator('#preview-frame[aria-busy=false]').waitFor();await waitPreviewLayout(page);}
 async function data(){await openAnnotationData(page);const value=JSON.parse(await page.locator('#data-preview').textContent());await page.locator('#data-dialog [data-close]').click();await page.locator('#data-dialog').waitFor({state:'hidden'});return value;}
 async function filter(value){await page.locator('#annotation-filter-trigger').click();const label={all:'全部记录',open:'待处理',resolved:'已完成'}[value];await page.getByRole('option',{name:label,exact:true}).click();}
-async function search(value){await page.locator('#annotation-search').fill(value);}
+async function search(value){await (await revealCommand(page, 'annotation-search')).fill(value);}
 async function expectIds(ids){assert.deepEqual(await cards().evaluateAll(nodes=>nodes.map(node=>node.dataset.annotationId)),ids);}
 async function shot(name){await settle();await page.screenshot({animations:'disabled',path:path.join(output,name+'.png')});}
 

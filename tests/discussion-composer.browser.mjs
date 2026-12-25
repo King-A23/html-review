@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {openAnnotationData} from './backup-ui.mjs';
+import {openAnnotationData, revealCommand} from './backup-ui.mjs';
 
 const browser = await chromium.launch({headless: true});
 const app = new URL('../index.html', import.meta.url);
@@ -47,9 +47,9 @@ try {
   await page.locator('#annotation-filter').selectOption('replied');
   assert.equal(await discussion.count(), 1);
   await page.locator('#annotation-filter').selectOption('discussion');
-  await page.locator('#annotation-search').fill('正式评估');
+  await (await revealCommand(page, 'annotation-search')).fill('正式评估');
   assert.equal(await discussion.count(), 1);
-  await page.locator('#annotation-search').fill('');
+  await (await revealCommand(page, 'annotation-search')).fill('');
 
   await page.setViewportSize({width: 390, height: 844});
   await page.locator('#mobile-annotations').click();

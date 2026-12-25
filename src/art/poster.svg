@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 660">
+  <path d="M174 132 544 49 641 430 185 603 93 358Z" fill="#edc44c"/>
+  <path d="M218 23 592 132 507 622 91 517Z" fill="#2449b8"/>
+  <path d="m118 486 39-84 121-15 215 98-39 89-169-56Z" fill="#fff6da"/>
+  <g transform="translate(310 275) rotate(-11)">
+    <g id="petals" fill="#fe603e"><ellipse rx="61" ry="198"/><ellipse rx="62" ry="194" transform="rotate(45)"/></g>
+    <use xlink:href="#petals" transform="rotate(90)"/>
+    <circle r="78" fill="#ffdb61"/>
+    <path d="M-57 13-34-19-8-23 14-44 32-33 51-12 19 36-32 47Z" fill="#1b2940"/>
+  </g>
+  <path d="M379 553q64-9 102-115-68 18-102 115M365 558q100-54 212-5-112 51-212 5" fill="#60a882"/>
+  <path d="m65 104 27 29 60-21-31 45 31 41-54-18-45 39 11-58-34-13 44-14Z" fill="#66ac85"/>
+</svg>
