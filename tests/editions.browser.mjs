@@ -109,6 +109,7 @@ try {
   await comment(page,'第二条意见');
   await page.locator('#composer-toggle').click();
   assert(await page.locator('#comment-input').isHidden());
+  assert.equal(await page.evaluate(()=>localStorage.getItem('html-review.composer-collapsed')),'true');
   await page.locator('#autosave-state[data-phase=saved]').waitFor();
   assert.equal(await page.evaluate(()=>window.glAttempts),0,'reduced motion avoids creating a GL context');
   await page.evaluate(()=>sessionStorage.clear());
@@ -117,8 +118,13 @@ try {
   for (const [w,h] of sizes) await fit(page,w,h);
   await page.setViewportSize({width:1280,height:800});
   await page.locator('#recover-session').click();
+  await page.locator('#preview-frame[aria-busy=false]').waitFor();
   await page.locator('.annotation-card').nth(1).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('html-review.composer-collapsed')),'true');
   assert.equal(await page.locator('#composer-toggle').getAttribute('aria-expanded'),'false');
+  assert(await page.locator('#comment-input').isHidden());
+  await page.locator('#composer-toggle').click();
+  await comment(page,'恢复后继续批注');
   await page.close();
 
   const live=await open({deviceScaleFactor:2});

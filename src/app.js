@@ -958,6 +958,9 @@
     updateExportFormat();
     clearEditor();
     renderSource();
+    // The welcome page may have crossed a breakpoint before its media-query
+    // event was delivered. Apply the preference at the actual document width.
+    setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
     setMode('browse');
     renderAnnotations();
     ++renderGeneration;
@@ -2589,7 +2592,7 @@
   $('mobile-write').addEventListener('click',()=>setComposerOpen(true));
   mobileLayout.addEventListener('change', () => {
     arrangeTools();
-    setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
+    if (data) setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   });
   $('reading-return').addEventListener('click',returnToAnnotations);
   $('reading-expand').addEventListener('click',()=>window.HRUI.reflow($('reading-context'),()=>setReadingExpanded($('reading-expand').getAttribute('aria-expanded')!=='true')));
@@ -2674,7 +2677,6 @@
   layout=window.HRWorkspaceLayout.mount({workspace,sidebar:$('review-sidebar'),separator:$('sidebar-resizer'),toggles:[$('sidebar-toggle'),$('sidebar-rail-toggle')],mobileDock:$('mobile-dock'),mobileButtons:{reading:$('mobile-reading'),editor:$('mobile-write'),list:$('mobile-annotations'),close:$('mobile-panel-close')},onChange:queueAutosave});
   restoreSidebarPosition(); updateExportFormat(); resetFolder(); clearEditor(); setMode('browse'); applyWidth();
   arrangeTools();
-  setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.removeAttribute('open');
   bootPromise = initialize();
   if (window.HRDesktop) {
