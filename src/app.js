@@ -2573,7 +2573,7 @@
   $('annotation-search-toggle').addEventListener('click', () => toggleSearch($('search-field').hidden));
   $('annotation-search').addEventListener('input', renderAnnotations);
   $('annotation-search').addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
     if (!$('annotation-search').value) return toggleSearch(false);
@@ -2654,6 +2654,8 @@
   });
   $('retry-recovery').addEventListener('click', () => run(retryRecovery));
   window.addEventListener('keydown', event => {
+    // The search input handles Escape locally. Capture must not also dismiss its parent sheet.
+    if (event.key === 'Escape' && event.target === $('annotation-search')) return;
     if(event.key==='Escape' && event.target===$('sidebar-resizer') && workspace.classList.contains('is-resizing')) return;
     const editable = event.composedPath().some(node => node instanceof Element && (node.matches('input,textarea,select') || node.isContentEditable));
     if (event.key !== 'Escape' && event.composedPath().some(node => node instanceof Element && node.matches('[role=combobox],[role=option]'))) return;

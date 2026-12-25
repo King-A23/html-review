@@ -8,7 +8,7 @@
 2. 安装 `tests/pdf-requirements.txt`、中文 TrueType 字体及 Poppler。运行 `npm run test:documents` 和 `PDF_FIXTURE_REQUIRED=1 PDF_FIXTURE_RENDER=1 node --test tests/pdf-fixtures.test.mjs`，缺失工具不能跳过门禁。
 3. 运行 `npm run site:build`、`npm run test:release`、`npm run test:site`。检查真实旧工作区升级、四种格式、交接原文、HTML/gzip 离线副本和下载资产。ZIP 解压至独立目录，再执行 `npm ci`、`npm run check`、`npm test`。
 4. 合并已验收 PR 到默认分支。等待合并提交的完整 CI 成功；仅有 PR 分支的绿色检查不够。新版 Website workflow 必须已进入默认分支。
-5. 从最终默认分支提交生成 `html-review.html`、`html-review-v0.4.0.zip` 和 `SHA256SUMS.txt`。在 Apple Silicon Mac 上运行 `npm run desktop:dist` 和 `npm run test:desktop:packaged`，将 DMG 以 `HTML-Review-0.4.0-arm64.dmg` 上传。从同一提交的主分支 CI 下载通过安装测试的 `windows-desktop-installer`，解压后上传 `HTML-Review-0.4.0-x64-setup.exe`。用该提交的完整 SHA 作为草稿 target。发布说明列出两个安装包的 SHA-256 和字节数。注明 macOS 版未使用 Developer ID 签名、未经 Apple 公证，Windows 版未签名，可能触发 SmartScreen。
+5. 从最终默认分支提交生成 `html-review.html`、`html-review-v0.4.0.zip` 和 `SHA256SUMS.txt`。在 Apple Silicon Mac 上运行 `CSC_IDENTITY_AUTO_DISCOVERY=false npm run desktop:dist -- --config.mac.identity=- --config.mac.notarize=false --publish never` 生成带临时签名的测试版。运行 `npm run test:desktop:packaged`，用 `codesign --verify --deep --strict` 检查 DMG 中的应用，将 DMG 以 `HTML-Review-0.4.0-arm64.dmg` 上传。从同一提交的主分支 CI 下载通过安装测试的 `windows-desktop-installer`，解压后上传 `HTML-Review-0.4.0-x64-setup.exe`。用该提交的完整 SHA 作为草稿 target。发布说明列出两个安装包的 SHA-256 和字节数。注明 macOS 版未使用 Developer ID 签名、未经 Apple 公证，Windows 版未签名，可能触发 SmartScreen。
 
 本机验收和已知依赖风险见 [RELEASE_VALIDATION.md](RELEASE_VALIDATION.md)。不要在冻结后混入其他改动；若默认分支或资产变化，应重新完成相应检查。
 

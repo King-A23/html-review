@@ -87,7 +87,20 @@ try{
  await page.locator('#composer-toggle').click();await page.locator('#composer-content').waitFor({state:'hidden'});
  await page.setViewportSize({width:390,height:844});await page.locator('#mobile-write').click();await page.locator('#composer-content').waitFor({state:'visible'});assert.equal(await page.locator('#composer-toggle').getAttribute('aria-expanded'),'true');assert.equal(await page.locator('#comment-input').inputValue(),'折叠和窄屏切换都应保留的草稿。');
  await page.locator('#cancel-edit').click();await page.locator('#mobile-annotations').click();
- await filter('open');await search('目录');await page.locator('#annotation-search').press('Escape');assert.equal(await page.locator('#annotation-search').inputValue(),'');assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'list');assert(await page.locator('#review-sidebar').isVisible());
+ await filter('open');
+ // A closing filter menu used to consume Escape and mask the global sheet shortcut.
+ await page.locator('.select-popover').waitFor({state:'detached'});
+ await search('目录');
+ const mobileSearch=page.locator('#annotation-search');
+ await mobileSearch.press('Escape');
+ assert.equal(await mobileSearch.inputValue(),'');
+ assert(await mobileSearch.evaluate(node=>node===document.activeElement));
+ assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'list');
+ await mobileSearch.press('Escape');
+ assert(await mobileSearch.isHidden());
+ assert(await page.locator('#annotation-search-toggle').evaluate(node=>node===document.activeElement));
+ assert.equal(await page.locator('.workspace').getAttribute('data-mobile-panel'),'list');
+ assert(await page.locator('#review-sidebar').isVisible());
  await search('目录');await card(first.id).locator('[data-action=locate]').click();await page.locator('#review-sidebar').waitFor({state:'hidden'});assert(await page.locator('#reading-context').isVisible());
  await page.locator('#reading-expand').click();await settle();assert.equal(await page.locator('#reading-context').getAttribute('data-expanded'),'true');const expandedBox=await page.locator('#reading-context').boundingBox();assert(expandedBox.x>=0&&expandedBox.x+expandedBox.width<=390&&expandedBox.y>=0&&expandedBox.y+expandedBox.height<=844,'expanded mobile opinion remains inside the viewport');
  await page.locator('#reading-next').click();assert.equal(await page.locator('#reading-comment').textContent(),second.comment);assert(await page.locator('#reading-next').isDisabled());assert.equal(await page.locator('#reading-context').getAttribute('data-expanded'),'false');
