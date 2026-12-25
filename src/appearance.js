@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   const key = 'html-review.appearance';
-  const themes = new Set(['swiss', 'folio', 'atelier', 'proof']);
+  const themes = new Set(['swiss', 'folio', 'atelier', 'proof', 'night', 'cut', 'mist']);
   const controls = () => document.querySelectorAll('input[name="appearance"]');
   function apply(value) {
-    const theme = themes.has(value) ? value : 'swiss';
+    const theme = themes.has(value) ? value : 'night';
     document.documentElement.dataset.appearance = theme;
     for (const radio of controls()) radio.checked = radio.value === theme;
   }

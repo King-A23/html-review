@@ -113,6 +113,17 @@ try {
   for (const width of [320,390,768,1440]) {
     await page.setViewportSize({width,height:1000});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), `Online workspace fits ${width}px`);
+    const online=page.locator('.online-bar');
+    if (width<=760) await page.locator('#backup-menu summary').click();
+    await online.waitFor({state:'visible'});
+    assert.equal(await online.locator('[download]').getAttribute('href'),'downloads/html-review.html');
+    assert.equal(await online.locator('a').first().getAttribute('href'),'./');
+    if (width<=760) {
+      assert(await page.locator('.backup-panel .online-bar').isVisible());
+      await page.keyboard.press('Escape');
+      await page.locator('.backup-panel').waitFor({state:'hidden'});
+    }
+    assert.equal((await page.locator('#preview-frame').boundingBox()).y, width<=760?56:68, 'one toolbar in the hosted workspace');
     if(width<=760){await page.locator('#mobile-dock').waitFor({state:'visible'});const preview=await page.locator('.preview-section').boundingBox(),dock=await page.locator('#mobile-dock').boundingBox();assert(preview.y+preview.height<=dock.y,'website navigation does not push reading behind the mobile dock');await page.locator('#mobile-write').click();assert(await page.locator('#comment-input').isVisible());await page.locator('#mobile-reading').click();await page.locator('#review-sidebar').waitFor({state:'hidden'});}
   }
   await page.screenshot({path:path.join(output,'site-online-workspace.png'),fullPage:true});

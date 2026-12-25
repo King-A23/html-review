@@ -1,3 +1,4 @@
+import {clickCommand} from './backup-ui.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -41,7 +42,7 @@ try {
       return {canceled:false,filePaths:paths};
     };
   }, files.slice(1,3));
-  await page.locator('#workspaces-button').click();
+  await clickCommand(page, 'workspaces-button');
   await page.locator('#workspaces-dialog[data-motion=open]').waitFor();
   await page.locator('#new-workspace').click();
   while (opened.length < 2) await application.waitForEvent('window');
@@ -56,13 +57,13 @@ try {
   assert.equal(await draft(third).inputValue(),'丙的草稿');
   const priorId = new URL(second.url()).searchParams.get('hr-workspace');
   assert.match(priorId,/^[a-f0-9]{32}$/);
-  await second.locator('#workspaces-button').click();
+  await clickCommand(second, 'workspaces-button');
   await second.locator('#workspaces-dialog[data-motion=open]').waitFor();
   const primaryEntry = second.locator('#saved-workspaces a[data-workspace-id=main]').filter({hasText:'已打开，点击切换'});
   await primaryEntry.click();
   assert.equal(application.windows().length, 3);
   await application.evaluate(({BrowserWindow}, url) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL()===url).close(),second.url());
-  await page.locator('#workspaces-button').click();
+  await clickCommand(page, 'workspaces-button');
   await page.locator('#workspaces-dialog[data-motion=open]').waitFor();
   const restoring = application.waitForEvent('window');
   await page.locator('#saved-workspaces a[data-workspace-id="'+priorId+'"]').click();
@@ -71,7 +72,7 @@ try {
   assert.equal(await draft(restored).inputValue(),'乙的草稿');
 
   await application.evaluate(({BrowserWindow}, url) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === url).close(),page.url());
-  await third.locator('#workspaces-button').click();
+  await clickCommand(third, 'workspaces-button');
   await third.locator('#workspaces-dialog[data-motion=open]').waitFor();
   const openingPrimary = application.waitForEvent('window');
   await third.locator('#saved-workspaces a[data-workspace-id=main]').click();

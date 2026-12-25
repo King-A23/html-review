@@ -33,9 +33,14 @@ const landing = (await readFile(path.join(root, 'site/index.html'), 'utf8'))
 if (/\{\{[A-Z_]+\}\}/.test(landing)) throw new Error('Unresolved site placeholders');
 await writeFile(path.join(output, 'index.html'), landing);
 // Online navigation is removed when the tool exports an editable offline review copy.
-const onlineStyle = '<style data-site-only>.online-bar{height:38px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 28px;background:#edf0e4;color:#58624e;font:12px system-ui,sans-serif;border-bottom:1px solid #d9dece}.online-bar a{color:inherit;text-decoration:none;padding:8px 0}.online-bar a:focus-visible{outline:2px solid #bd4d32;outline-offset:2px}.online-bar a:last-child{font-weight:650;color:#33412b}.workspace{height:calc(100dvh - var(--header-height) - 38px)}@media(max-width:760px){.online-bar{padding:0 16px;font-size:11px}.online-bar span{display:none}.workspace{height:auto}}</style>';
-const onlineBar = '<nav class="online-bar" aria-label="在线版导航" data-site-only><a href="./">← HTML Review 首页</a><span>本地处理 · 无需登录</span><a href="downloads/html-review.html" download="html-review.html">下载离线工具 ↓</a></nav>';
-const app = standalone.toString('utf8').replace('</head>', `<link rel="icon" href="favicon.svg" type="image/svg+xml" data-site-only>${onlineStyle}</head>`).replace(/<body([^>]*)>/, `<body$1>${onlineBar}`);
+const onlineStyle = await readFile(path.join(root,'site/app.css'), 'utf8');
+const onlineBar = `<nav class="online-bar" aria-label="在线版导航" data-site-only>
+  <a href="./" title="返回 HTML Review 首页" aria-label="返回 HTML Review 首页"><span data-icon="arrow-left"></span><span class="link-label">首页</span></a>
+  <a href="downloads/html-review.html" download="html-review.html" title="下载离线工具" aria-label="下载离线工具"><span data-icon="download"></span><span class="link-label">下载离线版</span></a>
+</nav>`;
+const app = standalone.toString('utf8')
+  .replace('</head>', () => `<link rel="icon" href="favicon.svg" type="image/svg+xml" data-site-only><style data-site-only>${onlineStyle}</style></head>`)
+  .replace('<div class="header-actions">', header => header + onlineBar);
 if (!app.includes(onlineBar)) throw new Error('Unable to add online navigation');
 await writeFile(path.join(output, 'app.html'), app);
 await writeFile(path.join(output, '.nojekyll'), '');

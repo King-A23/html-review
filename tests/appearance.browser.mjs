@@ -10,7 +10,7 @@ import {waitPreviewLayout} from './preview-layout.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const appUrl = pathToFileURL(path.join(root, 'index.html')).href;
 const output = path.join(root, 'output/playwright/appearance');
-const themes = ['swiss', 'folio', 'atelier', 'proof'];
+const themes = ['night', 'swiss', 'folio', 'atelier', 'proof', 'cut', 'mist'];
 const source = path.join(root, 'examples/pages.html');
 const pageErrors = [];
 const externalRequests = [];
@@ -105,8 +105,8 @@ async function assertFits(page, selector, width) {
     `${selector} does not need horizontal scrolling at ${width}px`);
 }
 
-async function assertPrimaryContrast(page) {
-  const ratio = await page.locator('#open-button').evaluate(node => {
+async function assertPrimaryContrast(page, selector = '#open-button') {
+  const ratio = await page.locator(selector).evaluate(node => {
     const context = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
     function luminance(color) {
       context.clearRect(0, 0, 1, 1);
@@ -120,28 +120,73 @@ async function assertPrimaryContrast(page) {
       return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue);
     }
     const style = getComputedStyle(node);
-    const colors = [luminance(style.backgroundColor), luminance(style.color)].sort((a, b) => b - a);
-    return (colors[0] + 0.05) / (colors[1] + 0.05);
+    // Check the solid fallback and the stops of the night theme's opaque gradient.
+    const backgrounds = [style.backgroundColor, ...(style.backgroundImage.match(/rgb\([^)]+\)/g) ?? [])];
+    const ink = luminance(style.color);
+    return Math.min(...backgrounds.map(color => {
+      const paper = luminance(color);
+      return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+    }));
   });
-  assert(ratio >= 4.5, `Primary action text contrast must reach 4.5:1 (got ${ratio.toFixed(2)})`);
+  assert(ratio >= 4.5, `${selector} text contrast must reach 4.5:1 (got ${ratio.toFixed(2)})`);
   return ratio.toFixed(2);
 }
 
+async function checkRecoveryBanner() {
+  const {page, context} = await openPage();
+  try {
+    const name = 'report-' + 'long-file-name-'.repeat(12) + '.html';
+    const draft = '核对恢复后的批注草稿';
+    await page.locator('#file-input').setInputFiles({name, mimeType: 'text/html', buffer: await readFile(source)});
+    await readyDocument(page);
+    await page.locator('#comment-input').fill(draft);
+    await page.locator('#autosave-state[data-phase=saved]').waitFor();
+    // Simulate a new launch with saved local data but no tab-specific resume key.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    const action = page.locator('#recover-session');
+    await page.locator('#recover-session:enabled').waitFor();
+    assert.equal(await page.locator('#recovery-description bdi').textContent(), name);
+    const contrast = {};
+    for (const theme of themes) {
+      const settings = await appearanceSettings(page);
+      await choose(page, theme);
+      await close(page, settings);
+      await page.mouse.move(1, 1);
+      const normal = await assertPrimaryContrast(page, '#recover-session');
+      await action.hover();
+      const hover = await assertPrimaryContrast(page, '#recover-session');
+      await page.mouse.move(1, 1);
+      await page.locator('#discard-session').focus();
+      await page.keyboard.press('Shift+Tab');
+      assert(await action.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle !== 'none'));
+      const focus = await assertPrimaryContrast(page, '#recover-session');
+      contrast[theme] = {normal, hover, focus};
+    }
+    await page.setViewportSize({width: 320, height: 640});
+    for (const selector of ['#recovery-banner', '#recover-session', '#discard-session']) await assertFits(page, selector, 320);
+    await page.setViewportSize({width: 1440, height: 960});
+    await action.press('Enter');
+    await readyDocument(page);
+    assert.equal(await page.locator('#comment-input').inputValue(), draft);
+    checks.push({name: 'Recovery stays legible in all themes and restores the saved draft by keyboard', contrast});
+  } finally {
+    await context.close();
+  }
+}
+
 try {
+  await checkRecoveryBanner();
   const {page, context} = await openPage();
   const palette = new Set();
   const covers = new Set();
   const contrast = {};
-  await assertTheme(page, 'swiss');
+  await assertTheme(page, 'night');
   const keyboardSettings = await appearanceSettings(page);
-  await radio(page, 'swiss').press('ArrowRight');
-  await assertTheme(page, 'folio');
-  await radio(page, 'folio').press('ArrowRight');
-  await assertTheme(page, 'atelier');
-  await radio(page, 'atelier').press('ArrowRight');
-  await assertTheme(page, 'proof');
-  await radio(page, 'proof').press('ArrowRight');
-  await assertTheme(page, 'swiss');
+  for (const [index, theme] of themes.entries()) {
+    await radio(page, theme).press('ArrowRight');
+    await assertTheme(page, themes[(index + 1) % themes.length]);
+  }
   await close(page, keyboardSettings);
   for (const theme of themes) {
     const settings = await appearanceSettings(page);
@@ -167,16 +212,16 @@ try {
   assert.equal(covers.size, themes.length);
   assert.equal(palette.size, themes.length, 'Each theme visibly styles the application header');
   await page.reload();
-  await assertTheme(page, 'proof');
+  await assertTheme(page, themes.at(-1));
   const secondWindow = await context.newPage();
   await secondWindow.goto(appUrl);
-  await assertTheme(secondWindow, 'proof');
+  await assertTheme(secondWindow, themes.at(-1));
   const secondSettings = await appearanceSettings(secondWindow);
   await choose(secondWindow, 'atelier');
   await assertTheme(page, 'atelier');
   await close(secondWindow, secondSettings);
   await secondWindow.close();
-  checks.push({name: 'All four themes switch using the keyboard, persist after reload, and sync across tabs', contrast});
+  checks.push({name: 'All seven themes switch using the keyboard, persist after reload, and sync across tabs', contrast});
 
   await page.locator('#file-input').setInputFiles(source);
   await readyDocument(page);
@@ -221,12 +266,12 @@ try {
   const copy = path.join(exportDir, 'recipient.review.html');
   await download.saveAs(copy);
   const html = await readFile(copy, 'utf8');
-  assert.doesNotMatch(html.match(/<html\b[^>]*>/i)?.[0] ?? '', /data-appearance=["'](?:folio|atelier|proof)["']/i);
+  assert.doesNotMatch(html.match(/<html\b[^>]*>/i)?.[0] ?? '', /data-appearance=["'](?:swiss|folio|atelier|proof|night|cut|mist)["']/i);
   const recipient = await browser.newContext();
   const reopened = await recipient.newPage();
   await reopened.goto(pathToFileURL(copy).href);
   await readyDocument(reopened);
-  await assertTheme(reopened, 'swiss');
+  await assertTheme(reopened, 'night');
   assert.deepEqual(await captureSourceStyles(reopened), originalStyles);
   assert.equal(await reopened.locator('.annotation-card').count(), 2);
   await recipient.close();
@@ -241,14 +286,14 @@ try {
     assert.equal(await mobile.page.locator('html').evaluate(node => node.scrollWidth), 320);
     if (theme === 'atelier') await screenshot(mobile.page, 'atelier-settings-mobile');
     await close(mobile.page, settings);
-    if (theme === 'proof') await screenshot(mobile.page, 'proof-welcome-mobile');
+    await screenshot(mobile.page, theme + '-welcome-mobile');
   }
   await mobile.page.locator('#file-input').setInputFiles(source);
   await readyDocument(mobile.page);
   await mobile.page.locator('#mobile-write').tap();
   await assertFits(mobile.page, '#review-sidebar', 320);
   await mobile.page.locator('#autosave-state').filter({hasText: '本机已保存'}).waitFor();
-  await screenshot(mobile.page, 'proof-workspace-mobile');
+  await screenshot(mobile.page, 'mist-workspace-mobile');
   await mobile.context.close();
   checks.push('All theme controls fit at 320px and the mobile annotation panel opens');
   assert.deepEqual(pageErrors, []);

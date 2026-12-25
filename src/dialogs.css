@@ -1,14 +1,14 @@
 /* Shared dialog surfaces use the same quiet grid as the reading workspace. */
 dialog {
-  border: 1px solid var(--line);
-  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--control-line) 45%, var(--line));
+  border-radius: 14px;
   background: var(--paper);
-  box-shadow: none;
+  box-shadow: 0 28px 80px -12px #14141338, 0 4px 16px #14141312;
   max-height: calc(100dvh - 32px);
 }
 .modal-scrim {
-  background: #20202045;
-  backdrop-filter: none;
+  background: #1a191742;
+  backdrop-filter: blur(8px);
 }
 dialog .dialog-heading {
   flex-shrink: 0;
@@ -21,10 +21,10 @@ dialog .dialog-heading {
 }
 dialog .dialog-heading h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 650;
   line-height: 1.4;
-  letter-spacing: -.5px;
+  letter-spacing: -.45px;
   color: var(--ink);
 }
 dialog .dialog-body {
@@ -46,7 +46,7 @@ dialog input,
 dialog textarea,
 dialog pre,
 dialog kbd {
-  border-radius: 2px;
+  border-radius: 6px;
 }
 dialog button.quiet,
 dialog .secondary-button {
@@ -172,14 +172,14 @@ dialog .help-details textarea {
 }
 .location-review-actions button {font-size: 13px;}
 .location-opinion {
-  border-radius: 0;
-  border-left: 2px solid var(--accent);
+  border-radius: 0 7px 7px 0;
+  border-left: 2.5px solid var(--accent);
   background: var(--soft);
   color: var(--ink);
 }
 .location-comparison > section {
-  border-radius: 0;
-  background: transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-color: var(--line);
 }
 .location-context,
@@ -188,7 +188,7 @@ dialog .help-details textarea {
 .location-candidate {border-color: var(--line);}
 .location-candidate input {accent-color: var(--accent);}
 .settings-dialog {
-  border-radius: 2px;
+  border-radius: 14px;
   width: min(1000px, calc(100vw - 48px));
   max-width: 1000px;
   height: min(690px, calc(100dvh - 64px));
@@ -198,7 +198,7 @@ dialog .help-details textarea {
 .settings-dialog[open] {grid-template-columns: 200px minmax(0, 1fr);}
 .settings-nav {
   padding: 30px 16px 24px;
-  background: var(--paper);
+  background: color-mix(in srgb, var(--soft) 45%, var(--paper));
   border-color: var(--line);
 }
 .settings-brand {padding-inline: 12px; color: var(--ink);}
@@ -207,21 +207,21 @@ dialog .help-details textarea {
 .settings-nav nav {margin-top: 20px;}
 @media (max-width: 760px) {.settings-nav nav {margin-top: 0;}}
 .settings-nav nav button {
-  min-height: 44px;
-  padding: 10px 12px;
-  border-radius: 0;
-  font-size: 14px;
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 .settings-nav nav button > [data-icon] {display: none;}
 .settings-nav nav button[aria-current=page] {color: var(--ink); font-weight: 600;}
-.settings-nav nav button:hover:not([aria-current=page]) {background: var(--soft);}
+.settings-nav nav button:hover:not([aria-current=page]) {background: color-mix(in srgb, var(--soft) 75%, transparent);}
 .settings-nav-indicator {
   border: 0;
   border-left: 3px solid var(--accent);
-  border-radius: 0;
-  background: var(--soft);
-  box-shadow: none;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #1818160f;
 }
 .settings-local {
   padding: 18px 12px 0;
@@ -260,26 +260,28 @@ dialog .help-details textarea {
 .setting-card h3 {font-size: 15px; color: var(--ink); font-weight: 600;}
 .setting-card p {font-size: 13px; color: var(--muted); line-height: 1.8; max-width: 340px;}
 .position-choice {
-  padding: 0;
-  gap: 0;
-  border: 1px solid var(--control-line);
-  border-radius: 0;
-  background: transparent;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--soft) 80%, transparent);
 }
 .position-choice button {
-  min-height: 42px;
-  min-width: 76px;
-  padding: 9px 16px;
-  border-radius: 0;
+  min-height: 34px;
+  min-width: 72px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
-.position-choice button + button {border-left: 1px solid var(--control-line);}
+.position-choice button + button {border-left: 0;}
 .position-choice button > [data-icon] {display: none;}
 .position-choice button[aria-pressed=true] {
   color: var(--ink);
-  background: transparent;
-  box-shadow: inset 0 -3px var(--accent);
+  font-weight: 600;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #18181614, 0 0 0 1px #18181606;
 }
 .settings-section-label {margin: 28px 0 8px; font-size: 16px; color: var(--ink); font-weight: 600;}
 .settings-entry-grid {grid-template-columns: 1fr; gap: 0;}

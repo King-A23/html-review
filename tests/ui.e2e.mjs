@@ -1,5 +1,5 @@
 import {waitPreviewLayout} from './preview-layout.mjs';
-import {ensureBackup, openAnnotationData} from './backup-ui.mjs';
+import {ensureBackup, openAnnotationData, clickCommand} from './backup-ui.mjs';
 /* Real-browser acceptance for custom controls, settings and semantic page targets. */
 import assert from 'node:assert/strict';
 import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
@@ -59,8 +59,8 @@ try {
   await ensureBackup(page); await page.locator('#export-format-trigger').focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End'); await page.keyboard.press('Enter');
   assert.equal(await page.locator('#export-format').inputValue(),'annotations'); assert.equal(await page.locator('#export-format-trigger').getAttribute('aria-expanded'),'false'); assert.equal(await page.locator('#export-format-trigger').evaluate(e=>e===document.activeElement),true);
   await ensureBackup(page); await page.locator('#export-format-trigger').click(); await page.keyboard.press('Escape'); await page.locator('.select-popover').waitFor({state:'detached'}); assert.equal(await page.locator('.select-popover').count(),0);
-  await ensureBackup(page); await page.locator('#export-format-trigger').click(); await page.locator('.brand').click(); await page.locator('.select-popover').waitFor({state:'detached'}); assert.equal(await page.locator('.select-popover').count(),0);
-  await page.locator('#settings-button').click(); await page.locator('[data-sidebar-choice="right"]').click();
+  await ensureBackup(page); await page.locator('#export-format-trigger').click(); await page.locator('.app-header').click({position:{x:400,y:12}}); await page.locator('.select-popover').waitFor({state:'detached'}); assert.equal(await page.locator('.select-popover').count(),0);
+  await clickCommand(page, 'settings-button'); await page.locator('[data-sidebar-choice="right"]').click();
   assert.equal(await page.locator('.workspace').getAttribute('data-sidebar-position'),'right'); assert.equal(await page.locator('[data-sidebar-choice="right"]').getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>document.querySelector('#settings-dialog').dataset.motion==='open');
   await page.screenshot({path:path.join(designOutput,'settings.png')});
@@ -68,7 +68,7 @@ try {
   await page.locator('#shortcuts-button').click(); assert(await page.locator('#shortcuts-dialog').isVisible());
   assert(await page.locator('#settings-dialog').evaluate(e=>e.getAnimations().length>0));
   await page.locator('[data-close="settings-dialog"]').click(); await page.locator('#settings-dialog').waitFor({state:'hidden'}); assert.equal(await page.locator('#settings-button').evaluate(e=>e===document.activeElement),true);
-  await page.locator('#settings-button').click(); await page.mouse.click(15,15); await page.locator('#settings-dialog').waitFor({state:'hidden'});
+  await clickCommand(page, 'settings-button'); await page.mouse.click(15,15); await page.locator('#settings-dialog').waitFor({state:'hidden'});
   await save(page,'有批注时，所有主要操作在窄屏也应保持可用。');
   await page.locator('#handoff-button').waitFor({state:'visible'});
   for (const width of [1440,1280,900,760,600,390,320]) {
@@ -80,7 +80,7 @@ try {
    await page.locator('#export-format-trigger').click();await page.waitForFunction(()=>document.querySelector('.select-popover')?.dataset.motion==='open');await assertSurfaceOnTop(page,'.select-popover');await page.keyboard.press('Escape');await page.locator('.select-popover').waitFor({state:'detached'});
    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#backup-menu').open);
    if(width<=390)await page.screenshot({path:path.join(designOutput,'review-'+width+'.png'),fullPage:true});
-   await page.locator('#settings-button').click(); const rect=await page.locator('#settings-dialog').boundingBox(); assert(rect.x>=0 && rect.x+rect.width<=width+1); await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'});
+   await clickCommand(page, 'settings-button'); const rect=await page.locator('#settings-dialog').boundingBox(); assert(rect.x>=0 && rect.x+rect.width<=width+1); await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'});
   }
   console.log('PASS custom menus, keyboard, settings navigation, animated close, focus and seven responsive widths; backup and format menus stay above workflow/mobile sheet');
  } catch(error) {await page.screenshot({path:path.join(designOutput,'failure.png'),fullPage:true}); console.log(await page.evaluate(()=>({mode:document.querySelector('[data-mode][aria-pressed=true]')?.dataset.mode,target:document.querySelector('#target-text').textContent,status:document.querySelector('#status').textContent}))); throw error;} finally {await context.close();}
@@ -122,7 +122,7 @@ try {
  {
  const {context,page}=await fresh({reducedMotion:'reduce'});
  try {
-  await page.locator('#settings-button').click(); assert.equal(await page.locator('#settings-dialog').evaluate(e=>getComputedStyle(e).animationName),'none'); await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'});
+  await clickCommand(page, 'settings-button'); assert.equal(await page.locator('#settings-dialog').evaluate(e=>getComputedStyle(e).animationName),'none'); await page.keyboard.press('Escape'); await page.locator('#settings-dialog').waitFor({state:'hidden'});
   await page.locator('#file-input').setInputFiles(path.join(root,'examples/finance/index.html')); await page.locator('#preview-frame').waitFor({state:'visible'}); await page.locator('[data-mode="page"]').click();
   await page.locator('#workflow-details-toggle').click(); assert.equal(await page.locator('#workflow-details').evaluate(node=>node.getAnimations().length),0);
   await page.locator('#page-description').filter({hasText:'未发现明确的分页区块'}).waitFor(); assert(await page.locator('#page-select-trigger').isDisabled()); assert(await page.locator('#target-preview').isHidden());

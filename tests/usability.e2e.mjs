@@ -1,4 +1,4 @@
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, clickCommand, revealCommand} from './backup-ui.mjs';
 /* High-priority usability acceptance checks. Run after `npm run build`.
  * Uses real file:// pages, IndexedDB and the sandboxed preview iframe.
  */
@@ -241,7 +241,7 @@ try {
         await card.locator('.location-status.exact').waitFor();
       }
       await page.screenshot({path: path.join(resultDir, 'usability-finance-left.png'), fullPage: true});
-      await page.locator('#sidebar-position').selectOption('right');
+      await (await revealCommand(page, 'sidebar-position')).selectOption('right');
       await page.screenshot({path: path.join(resultDir, 'usability-finance-right.png'), fullPage: true});
       await page.setViewportSize({width: 600, height: 900});
       await page.screenshot({path: path.join(resultDir, 'usability-finance-narrow.png'), fullPage: true});
@@ -291,7 +291,7 @@ try {
       await openFile(imported, path.join(root, 'examples/demo.html'));
       assert.equal(await imported.locator('#source-name').textContent(), 'demo.html');
       assert.equal(await imported.locator('#recovery-banner').isVisible(), false);
-      await imported.locator('#clear-recovery').click();
+      await clickCommand(imported, 'clear-recovery');
       await imported.locator('#autosave-state').filter({hasText: '恢复记录已清除'}).waitFor({state: 'visible'});
       const cleared = await context.newPage();
       await cleared.goto(appUrl);
@@ -357,7 +357,7 @@ try {
         window.HRSession = window.HRSession;
         Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async text => { window.__agentTask = text; }}});
       });
-      await page.locator('#handoff-button').click(); await page.locator('#copy-agent-text').click();
+      await clickCommand(page, 'handoff-button'); await page.locator('#copy-agent-text').click();
       assert.equal(await page.locator('#save-state').textContent(), saveStateBeforeCopy, 'copying must not alter download-dirty state');
       const copied = await page.evaluate(() => window.__agentTask);
       assert.match(copied, /用于撤销和 agent 任务的整体意见/);
@@ -374,7 +374,7 @@ try {
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async () => { throw new Error('denied'); }}});
       });
-      await page.locator('#handoff-button').click(); await page.locator('#copy-agent-text').click();
+      await clickCommand(page, 'handoff-button'); await page.locator('#copy-agent-text').click();
       await page.locator('#agent-task-dialog').waitFor({state: 'visible'});
       const task = await page.locator('#agent-task-text').inputValue();
       assert.match(task, /finance\/index\.html|index\.html/);

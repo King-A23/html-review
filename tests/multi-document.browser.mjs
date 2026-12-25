@@ -1,3 +1,4 @@
+import {clickCommand} from './backup-ui.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -29,7 +30,7 @@ try {
   const annotation = scope => scope.locator('#annotation-list');
   const dialog = scope => scope.locator('#workspaces-dialog[data-motion=open]');
   const openMulti = async scope => {
-    await scope.locator('#workspaces-button').click();
+    await clickCommand(scope, 'workspaces-button');
     await dialog(scope).waitFor();
   };
   const closeWorkspace = async (tab, observer) => {

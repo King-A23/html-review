@@ -1,3 +1,4 @@
+import {clickCommand} from './backup-ui.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
@@ -69,7 +70,7 @@ try {
   await page.evaluate(() => {
     window.showOpenFilePicker = () => new Promise(resolve => {window.settleLatePptxPicker = resolve;});
   });
-  await page.locator('#open-button').click();
+  await clickCommand(page, 'open-button');
   await page.locator('#cancel-conversion').filter({hasText:'取消选择'}).click();
   await status.filter({hasText:'已取消选择'}).waitFor({state:'attached'});
   await page.evaluate(() => window.settleLatePptxPicker([]));

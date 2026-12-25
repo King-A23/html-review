@@ -6,7 +6,7 @@ import os from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {openFromSystem, windows} from './desktop-test-support.mjs';
-import {ensureBackup} from './backup-ui.mjs';
+import {clickCommand, ensureBackup} from './backup-ui.mjs';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'html-review-packaged-'));
 const executablePath = process.env.HTML_REVIEW_PACKAGED_PATH || path.join(root, 'dist/desktop', windows
@@ -93,14 +93,16 @@ try {
   await application.evaluate(({dialog}) => {
     dialog.showOpenDialog = async () => ({canceled: true, filePaths: []});
   });
-  await page.locator('#open-button').click();
+  await clickCommand(page, 'open-button');
   await page.locator('#status').filter({hasText:'已取消选择'}).waitFor({state:'attached'});
   assert.equal(await page.locator('#comment-input').inputValue(), '草稿应保留');
   const pptx = path.join(temporary, '中文 演示.pptx');
   await fs.copyFile(path.join(root, 'examples/presentations/review.pptx'), pptx);
   const found = await openWindow(application, pptx);
   await found.locator('#pptx-preview[aria-busy="false"]:visible').waitFor();
+  await ensureBackup(found);
   await found.locator('#document-type').filter({hasText:'PPTX'}).waitFor();
+  await found.keyboard.press('Escape');
   assert.match(found.url(), /^review-app:\/\/workspace\/index\.html\?hr-workspace=/);
   assert.equal(await page.locator('#comment-input').inputValue(), '草稿应保留');
   assert.equal(page.url(), 'review-app://workspace/index.html');
@@ -128,7 +130,9 @@ try {
     await fs.copyFile(path.join(root, 'examples/documents/review.pdf'), pdf);
     const word = await openWindow(application, docx);
     await word.frameLocator('#preview-frame').locator('body').waitFor();
+    await ensureBackup(word);
     await word.locator('#document-type').filter({hasText: 'WORD'}).waitFor();
+    await word.keyboard.press('Escape');
     const pdfPage = await openWindow(application, pdf);
     await pdfPage.locator('#pdf-preview canvas').first().waitFor();
 

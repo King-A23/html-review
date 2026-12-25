@@ -1,0 +1,81 @@
+:root[data-appearance=cut], [data-sample=cut] {
+  --paper: #fff8e8; --surface: #fffef8; --soft: #f4e9d0; --reading-ground: #e7dfcf;
+  --ink-strong: #212338; --ink-soft: #645b53; --paper-line: #c7bba1; --control-line: #93866a;
+  --accent: #264ac4; --accent-dark: #193492; --selection: #ffe69e; --shell-tint: #ffc445;
+  --corner: 3px; --cover-art: linear-gradient(155deg,#fffaf0,#f9edcf); --mast: url("{{ART:cut}}");
+}
+:root[data-appearance=mist], [data-sample=mist] {
+  --paper: #f4f7f2; --surface: #fcfdf9; --soft: #e3ede7; --reading-ground: #d9e3df;
+  --ink-strong: #183d40; --ink-soft: #486263; --paper-line: #bdcfcb; --control-line: #70918d;
+  --accent: #9e362b; --accent-dark: #732721; --selection: #f6e9e2; --shell-tint: #a4cfcb;
+  --corner: 5px; --cover-art: linear-gradient(160deg,#fbfbf3 16%,#e2efea 68%,#cddee1); --mast: url("{{ART:mist}}");
+}
+:root[data-appearance=folio], [data-sample=folio] {--mast: url("{{ART:folio}}");}
+:root[data-appearance=atelier], [data-sample=atelier] {--mast: url("{{ART:atelier}}");}
+:root[data-appearance=proof], [data-sample=proof] {--mast: url("{{ART:proof}}"); --corner: 1px;}
+:root[data-appearance=swiss], [data-sample=swiss] {--corner: 2px;}
+[data-sample=swiss] {--mast: none; --reading-ground: #e6e5de; --paper-line: #ccccca; --control-line: #91918c;}
+[data-appearance=cut] .welcome {background: url("{{ART:poster}}") right center / 48vw auto no-repeat,var(--cover-art);}
+[data-appearance=cut] .welcome h2 {font-weight: 900; color: var(--accent);}
+[data-appearance=cut] .welcome-formats {background: #ffd34c; color: var(--ink); transform: rotate(-3deg); padding: 9px 15px;}
+[data-appearance=cut] .welcome-formats::before {display: none;}
+[data-appearance=cut] :is(#open-button,#save-button,#stage-action button):enabled {box-shadow: 3px 3px var(--ink);}
+[data-appearance=mist] .welcome {background: url("{{ART:hills}}") right bottom / 100% 100% no-repeat,var(--cover-art);}
+[data-appearance=mist] :is(.welcome h2, .section-heading h2, .dialog-heading h2, .settings-page>h2, .welcome-formats) {font-family: var(--display-serif); font-weight: 500; line-height: 1.45; letter-spacing: .035em;}
+[data-appearance=mist] .welcome h2 {font-size: clamp(40px,4.9vw,76px);}
+[data-appearance=mist] .welcome-formats::before, [data-appearance=mist] #editor-title::before {content: ''; display: inline-block; width: .65em; height: 1em; border: 2px double var(--accent); background: var(--accent); box-shadow: inset 0 0 0 1px var(--paper); border-radius: 2px; vertical-align: middle; margin-right: .4em;}
+[data-appearance=mist] .welcome-footer {background: color-mix(in srgb,var(--paper) 88%,transparent);}
+@media(max-width:760px) {
+  :root[data-appearance=cut] .welcome {background-position: right -3vw top -4vw,center,center; background-size: min(58vw,39vh) auto,cover,cover;}
+  [data-appearance=mist] .welcome {background-size: auto 38%,cover;}
+  [data-appearance=mist] .welcome h2 {font-size: clamp(31px,7.5vw,46px);}
+}
+@media(max-height:610px) and (max-width:760px) {
+  :root[data-appearance=cut] .welcome {background-size: min(34vw,23vh) auto,cover,cover;}
+}
+
+/* An actual miniature of the workspace in each palette. */
+.appearance-specimen {
+  display: grid; position: relative; grid-template-columns: 60% 40%; height: 65px; padding: 10px 0 0;
+  background: linear-gradient(var(--paper) 9px,var(--paper-line) 9px 10px,var(--reading-ground) 10px);
+  border: 1px solid var(--control-line); overflow: hidden; border-radius: 6px;
+}
+.appearance-specimen::before {content: ""; position: absolute; top: 3px; left: 5px; width: 17%; height: 3px; background: var(--ink-strong);}
+.appearance-specimen::after {content: ""; position: absolute; top: 3px; right: 4px; width: 11%; height: 4px; background: var(--accent);}
+.sample-page {background: #fff; margin: 5px; padding: 14px 13% 4px; position: relative;}
+.sample-page::before {content: ""; position: absolute; width: 40%; top: 6px; height: 4px; background: #35383e;}
+.sample-page::after {content: ""; display: block; height: 100%; background: repeating-linear-gradient(#cccdd1 0 2px,transparent 2px 5px);}
+.sample-notes {background: var(--paper) var(--mast,none) center top / 100% 25% no-repeat; border-left: 1px solid var(--paper-line); padding: 15px 12% 4px;}
+.sample-notes::after {content: ""; display: block; height: 100%; background: linear-gradient(90deg,var(--accent) 10%,transparent 10% 20%,var(--control-line) 20%); mask: repeating-linear-gradient(#000 0 18%, transparent 18% 35%);}
+.appearance-choice .appearance-caption {color: var(--ink);}
+.appearance-choice input {accent-color: var(--ink);}
+.appearance-choice:has(input:checked) .appearance-specimen {box-shadow: 0 0 0 2px var(--ink); border-color: var(--paper);}
+@media(max-width:520px) {.appearance-specimen {height: 50px;}}
+
+/* In-document signatures stay out of the document itself. */
+[data-appearance=folio] .workspace .editor-section>.section-heading {background-size: auto 100%; background-position: 65% top; border-bottom: 3px double var(--paper-line);}
+[data-appearance=folio] .section-heading h2 {font-family: var(--display-serif); font-weight: 650; letter-spacing: .045em;}
+[data-appearance=folio] .annotation-number {font-style: italic;}
+:is([data-appearance=folio],[data-appearance=mist]) .annotation-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; margin-bottom: 0; background: none; box-shadow: none;}
+:is([data-appearance=folio],[data-appearance=mist]) .annotation-card:is(.active,.is-current,:hover) {background:var(--surface); box-shadow: inset 2px 0 var(--accent);}
+[data-appearance=mist] .annotation-number {writing-mode: vertical-rl; letter-spacing: .16em; text-orientation: upright; font: 14px var(--display-serif);}
+[data-appearance=mist] .annotation-quote {border: 0; background: none; padding-left: 0;}
+[data-appearance=atelier] .editor-section>.section-heading h2, [data-appearance=atelier] .editor-section[data-state] #editor-title {color: #fffcec;}
+[data-appearance=atelier] .annotation-card {border-radius: 2px; border-width: 0 0 1px; border-color: #ac7551; box-shadow: 0 2px 0 #17372e10;}
+[data-appearance=atelier] .annotation-quote {border-left: 2px solid #b46938; font-family: var(--display-serif);}
+[data-appearance=cut] #editor-title {background: var(--paper); font-weight: 850; padding: 4px 6px; transform: rotate(-2deg);}
+[data-appearance=cut] .annotation-card {border: 1px solid var(--ink); border-radius: 2px; box-shadow: 2px 2px var(--ink); margin: 1px 4px 9px 0;}
+[data-appearance=cut] .annotation-card:is(.active,.is-current) {background: var(--selection); box-shadow: 3px 3px var(--accent);}
+[data-appearance=cut] .annotation-number {transform: rotate(-6deg); background: #ffd34c; padding: 0 3px; left: 7px; color: var(--ink);}
+:is([data-appearance=proof],[data-appearance=swiss]) :is(.mode-tabs,.mode-indicator,.annotation-intents,.annotation-intents button,.annotation-card,.annotation-search) {border-radius: var(--corner);}
+[data-appearance=swiss] .annotation-card {border-width: 1px 0 0; padding-left: 44px; box-shadow: none; margin: 0;}
+[data-appearance=swiss] .annotation-number {font-size: 19px; left: 7px; top: 11px; letter-spacing: -.05em;}
+[data-appearance=swiss] #editor-title {font-size: 18px; font-weight: 750;}
+[data-appearance=swiss] #editor-title::before {content: ""; display: inline-block; background: var(--accent); width: 21px; height: 4px; margin: 0 9px 4px 0;}
+[data-appearance=proof] .workspace .preview-stage {background-image: linear-gradient(#2649a811 1px,transparent 1px),linear-gradient(90deg,#2649a811 1px,transparent 1px); background-size: 15px 15px;}
+[data-appearance=proof] .annotation-card:is(.active,.is-current)::after {content:""; position:absolute; inset:-1px; pointer-events:none; background: linear-gradient(var(--accent),var(--accent)) left top / 12px 2px,linear-gradient(var(--accent),var(--accent)) left top / 2px 12px,linear-gradient(var(--accent),var(--accent)) right bottom / 2px 12px,linear-gradient(var(--accent),var(--accent)) right bottom / 12px 2px; background-repeat:no-repeat;}
+.workflow-steps li[data-complete=true], .workflow-steps li[data-complete=true]::before {color:var(--accent);}
+@media(max-width:520px) {
+  .app-header .local-badge {display:none;}
+  :root[data-appearance=cut] .welcome {background-size:min(48vw,25dvh) auto,cover,cover;}
+}

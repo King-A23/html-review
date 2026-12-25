@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 820" preserveAspectRatio="xMaxYMax meet">
+  <defs>
+    <linearGradient id="far" x2="0" y2="1"><stop stop-color="#98b6b1"/><stop offset=".86" stop-color="#e9efe6"/></linearGradient>
+    <linearGradient id="mid" x2="0" y2="1"><stop stop-color="#67918e"/><stop offset="1" stop-color="#d3e1dc"/></linearGradient>
+    <linearGradient id="near" x2="0" y2="1"><stop stop-color="#426d68"/><stop offset="1" stop-color="#9fbab2"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#db674f"/><stop offset="1" stop-color="#f0b693"/></linearGradient>
+    <g id="tree" fill="#304f4d"><path d="M0 0l1-61 2 29 1 33Z"/><path d="M1-85Q-8-64-12-63l9-1-14 17 15-2-20 19 19-5-22 21 25-7 24 6-19-20 18 5L6-51l12 3L6-66l7 4Z"/></g>
+  </defs>
+  <circle cx="1060" cy="293" r="90" fill="url(#sun)"/>
+  <g fill="none" stroke="#355956" stroke-width="2" stroke-linecap="round">
+    <path d="M856 293q13-6 23 2 4-16 18-18m-2-24q9-1 15 3 3-10 10-10m-102 81q8-4 14 2 3-12 13-14"/>
+  </g>
+  <path fill="url(#far)" d="M366 756 572 612 640 578 691 528 784 474 887 374 950 314 980 340 995 333 1070 393 1114 355 1143 350 1206 272 1233 261 1292 201 1335 240 1353 238 1410 290 1440 294V820H0Z"/>
+  <path fill="url(#mid)" d="M492 820Q585 671 717 649L815 543 850 526 941 424 987 457 1038 473 1129 425 1145 428 1206 377 1243 340 1305 281 1361 356 1440 387V820Z"/>
+  <path fill="url(#near)" d="M540 820Q648 699 753 691L846 634 921 622 1087 537 1129 503 1214 466 1261 488 1363 421 1392 399 1440 378V820Z"/>
+  <path fill="#f1f4e8" opacity=".76" d="M0 745Q177 710 418 740T779 709Q858 655 974 656T1238 612L1440 566V820H0Z"/>
+  <path d="M725 745h123m70-25h136m-103-25h127m28-23h100m-719 89h118m383-26h52" stroke="#7d9f9a" fill="none" opacity=".45"/>
+  <path d="M892 820Q1000 735 1100 725T1220 685L1291 642 1380 613 1440 565V820Z" fill="#557e78"/>
+  <g><use xlink:href="#tree" transform="translate(1270 684) scale(.69)"/><use xlink:href="#tree" transform="translate(1305 673) scale(1.4)"/><use xlink:href="#tree" transform="translate(1352 641) scale(.81)"/><use xlink:href="#tree" transform="translate(1385 632) scale(1.5)"/><use xlink:href="#tree" transform="translate(1416 602) scale(1.07)"/></g>
+  <path fill="#304f4d" d="M1014 820 1118 774 1230 705 1361 628 1440 579V820Z"/>
+</svg>

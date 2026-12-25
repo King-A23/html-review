@@ -16,7 +16,7 @@ FILES = (
     "docs/media/demo.gif", "docs/media/demo.mp4", "docs/media/social-preview.png", "docs/media/README.md",
     "docs/media/documents-demo.mp4", "docs/media/documents-demo.gif",
     "docs/media/licenses/HyperFrames-SFX-CREDITS.md", "docs/media/licenses/OFL-NotoSansSC.txt", "docs/media/licenses/OFL-JetBrainsMono.txt",
-    "src/art/atelier-print.webp",
+    "src/art/atelier-print.webp", "src/night.frag",
     "scripts/inspect_review.py", "scripts/update_review.py",
     "scripts/build.mjs", "scripts/pptx-bundle.mjs", "scripts/package_release.py", "scripts/capture_docs.mjs", "scripts/build_site.mjs",
     "package.json", "package-lock.json", "bin/html-review.mjs", ".gitattributes",
@@ -30,13 +30,19 @@ def package(output):
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", version):
         raise ValueError("Invalid release version")
     paths = list(FILES) + [f"docs/releases/v{version}.md"]
-    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").rglob("*.md")
+    # Include guides and version notes, never private campaign subdirectories.
+    paths += sorted(p.relative_to(ROOT).as_posix() for folder in ("docs", "docs/releases")
+                    for p in (ROOT / folder).glob("*.md")
                     if p.is_file())
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "examples").rglob("*")
                     if p.is_file() and p.suffix in (".html", ".svg", ".css", ".js", ".md", ".docx", ".pptx", ".pdf", ".json"))
     paths += sorted(p.relative_to(ROOT).as_posix() for folder in ("src", "tests", "site")
                     for p in (ROOT / folder).iterdir()
                     if p.is_file() and p.suffix in (".mjs", ".cjs", ".js", ".css", ".html", ".svg", ".py", ".ps1"))
+    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/art").glob("*.svg"))
+    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/art").glob("night-*.webp"))
+    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts/night").iterdir()
+                    if p.is_file() and p.suffix in (".mjs", ".frag"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "desktop").iterdir()
                     if p.is_file() and p.suffix in (".cjs", ".html", ".icns", ".ico", ".nsh"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests/helpers").rglob("*.py")

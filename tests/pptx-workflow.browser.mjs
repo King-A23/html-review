@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium,_electron as electron} from 'playwright';
 import JSZip from 'jszip';
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, clickCommand} from './backup-ui.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const directory=await mkdtemp(path.join(tmpdir(),'pptx-review-'));
@@ -23,7 +23,7 @@ try {
     page=await app.firstWindow();
     await page.waitForFunction(()=>window.HRDesktop && window.HRPptx && !document.querySelector('#open-button').disabled);
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},source);
-    await page.locator('#open-button').click();
+    await clickCommand(page, 'open-button');
   } else {
     browser=await chromium.launch({headless:true});
     const context=await browser.newContext({acceptDownloads:true});
@@ -59,7 +59,7 @@ try {
       await page.locator('#reload-preview').click();
       await (await chooser).setFiles(source);
     }
-    await page.locator('#result-review-start').click();
+    await clickCommand(page, 'result-review-start');
   }
   if(!app) {
     const zip=await JSZip.loadAsync(await readFile(source));
@@ -98,7 +98,7 @@ try {
   } else {
     const wait=page.waitForEvent('download');await page.locator('#download-button').click();await(await wait).saveAs(copy);
     await page.goto(pathToFileURL(copy).href);await ready();
-    await page.locator('#result-review-start').click();
+    await clickCommand(page, 'result-review-start');
     await page.locator('#location-candidates ins').filter({hasText:added}).waitFor();
   }
   assert((await readFile(copy,'utf8')).includes('"schemaVersion":4'));

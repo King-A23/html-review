@@ -1,4 +1,4 @@
-import {ensureBackup} from './backup-ui.mjs';
+import {ensureBackup, clickCommand, revealCommand} from './backup-ui.mjs';
 /* User-facing workflow regression: welcome, recoverable pickers, handoff and DOCX reading. */
 import assert from 'node:assert/strict';
 import {readFile, writeFile, mkdtemp, rm, stat} from 'node:fs/promises';
@@ -59,7 +59,7 @@ try {
   assert.equal(await page.locator('.workspace').evaluate(n=>n.classList.contains('has-document')),false);
   const chooser=page.waitForEvent('filechooser'); await page.locator('#welcome-open').click(); await (await chooser).setFiles(source); await ready(page);
   await frame(page).locator('h1').filter({hasText:'正文与定位'}).waitFor();
-  assert(await page.locator('#comment-input').isVisible()); assert(await page.locator('#import-results').isVisible());
+  assert(await page.locator('#comment-input').isVisible()); await revealCommand(page, 'import-results'); await page.keyboard.press('Escape');
   assert.equal(await page.locator('.workspace').evaluate(n=>n.classList.contains('has-document')),true);
   assert.equal(await page.locator('#handoff-button').isVisible(),false);
   console.log('PASS welcome reveals the real open action and hides unusable workflow controls');
@@ -113,7 +113,7 @@ try {
   await page.locator(`.annotation-card[data-annotation-id="${id}"] [data-action=edit]`).click();
   await page.locator('#comment-input').fill('修改已处理的意见'); await page.locator('#save-button').click();
   await ensureBackup(page); await page.locator('#export-format').selectOption('html');
-  await page.locator('#handoff-button').click();
+  await clickCommand(page, 'handoff-button');
   assert.match(await page.locator('#handoff-source').textContent(),/reading\.docx/);
   assert.match(await page.locator('#agent-task-dialog').textContent(),/附上原文档/);
   const summary=await page.locator('#handoff-summary').textContent();
@@ -126,7 +126,7 @@ try {
   await page.evaluate(()=>window.__clipboardFail=true); await page.locator('#copy-agent-text').click();
   assert.equal(await page.locator('#task-details').evaluate(n=>n.open),true);
   assert(await page.locator('#agent-task-text').evaluate(n=>document.activeElement===n&&n.selectionStart===0&&n.selectionEnd===n.value.length),'Failed clipboard selects the full manual-copy task');
-  await page.locator('[data-close="agent-task-dialog"]').click(); await page.locator('#handoff-button').click(); await page.locator('#copy-agent-text').click();
+  await page.locator('[data-close="agent-task-dialog"]').click(); await clickCommand(page, 'handoff-button'); await page.locator('#copy-agent-text').click();
   await page.locator('#agent-task-dialog').waitFor({state:'visible'}); assert.equal(await page.locator('#task-details').evaluate(n=>n.open),true);
   await page.locator('[data-close="agent-task-dialog"]').click();
   console.log('PASS handoff preserves export preferences, summarizes all task states, and handles unavailable clipboard');
@@ -140,7 +140,7 @@ try {
   await page.locator('#cancel-edit').click();
   await page.locator('#document-nav-button').click(); await page.locator('#document-search').fill('Duplicate');
   await page.waitForFunction(()=>document.querySelectorAll('#document-search-results button').length>0); await page.locator('[data-close="document-nav-dialog"]').click();
-  await page.locator('#handoff-button').click(); await page.locator('[data-close="agent-task-dialog"]').click();
+  await clickCommand(page, 'handoff-button'); await page.locator('[data-close="agent-task-dialog"]').click();
   await ensureBackup(page); await page.locator('#export-format').selectOption('html'); const full=await download(page,'#download-button','offline.html');
   const fullText=await readFile(full,'utf8');
   const snapshot=(await readFile(source)).toString('base64');
@@ -194,7 +194,7 @@ try {
   for(const late of ['resolve','reject']) {
     const picked=await newPage(undefined,true); await open(picked,htmlSource); await saveWhole(picked,'已保存意见');
     await picked.locator('#comment-input').fill('选择窗口期间的草稿'); const before=await draftSnapshot(picked);
-    await picked.locator('#open-button').click(); assert.match(await picked.locator('#status').textContent(),/系统窗口/);
+    await clickCommand(picked, 'open-button'); assert.match(await picked.locator('#status').textContent(),/系统窗口/);
     assert.equal((await picked.locator('#cancel-conversion').textContent()).trim(),'取消选择');
     if(late==='resolve') await picked.locator('#cancel-conversion').click();
     else { const fallbackChooser=picked.waitForEvent('filechooser'); await picked.locator('#status').getByRole('button',{name:'使用兼容选择'}).click(); await (await fallbackChooser).setFiles(htmlSource); }

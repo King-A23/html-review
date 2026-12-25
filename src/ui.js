@@ -19,6 +19,8 @@
     shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/>',
     undo: '<path d="M8 5 3 10l5 5M3 10h10a6 6 0 0 1 0 12"/>', redo: '<path d="m16 5 5 5-5 5M21 10H11a6 6 0 0 0 0 12"/>',
     refresh: '<path d="M20 7v5h-5M4 17v-5h5M19 11a7 7 0 0 0-12-5L4 9m1 4a7 7 0 0 0 12 5l3-3"/>',
+    warning: '<path d="M10 4a2.3 2.3 0 0 1 4 0l8 14a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3zM12 9v4m0 4v.1"/>',
+    more: '<path stroke-width="4" stroke-linecap="round" d="M4 12h.01M12 12h.01M20 12h.01"/>',
     history: '<path d="M3 4v5h5M4 8a9 9 0 1 1-1 8M12 7v5l3 2"/>',
     book: '<path d="M12 5v15M3 4h5a4 4 0 0 1 4 2 4 4 0 0 1 4-2h5v15h-5a4 4 0 0 0-4 2 4 4 0 0 0-4-2H3z"/>',
     command: '<path d="M9 9h6v6H9zM9 9H6a3 3 0 1 1 3-3v3m6 0V6a3 3 0 1 1 3 3h-3m0 6h3a3 3 0 1 1-3 3v-3m-6 0v3a3 3 0 1 1-3-3h3"/>',
@@ -32,9 +34,6 @@
   for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   for (const node of document.querySelectorAll('[data-mod-key]')) node.textContent = mac ? '⌘' : 'Ctrl';
-  const openHint = document.querySelector('.welcome-shortcut kbd'); if (openHint) openHint.textContent = mac ? '⌘' : 'Ctrl';
-  const saveHint = document.querySelector('.save-key-hint');
-  if (saveHint) saveHint.textContent = mac ? '⌘ ↵' : 'Ctrl ↵';
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = 'cubic-bezier(.22, 1, .36, 1)';
   const activeAnimations = new Set();
@@ -54,18 +53,20 @@
   function disclose(element, open, motion = true) {
     const previous = disclosures.get(element);
     if (previous?.open === open) return;
+    const floating = element.id === 'workflow-details';
     const height = element.hidden ? 0 : element.getBoundingClientRect().height;
     const opacity = element.hidden ? 0 : Number(getComputedStyle(element).opacity);
+    const transform = floating ? (element.hidden ? 'translateY(-6px) scale(.985)' : getComputedStyle(element).transform) : 'none';
     previous?.animation?.cancel();
     const record = {open, animation: null}; disclosures.set(element, record);
     element.inert = !open;
     element.setAttribute('aria-hidden', String(!open));
     if (!motion || reducedMotion.matches || (!open && element.hidden)) { element.hidden = !open; return; }
     element.hidden = false;
-    record.animation = animate(element, [
-      {height: height + 'px', opacity},
-      {height: (open ? element.scrollHeight : 0) + 'px', opacity: open ? 1 : 0}
-    ], {duration: open ? 230 : 150, fill: 'both'});
+    const frames = floating
+      ? [{height: height + 'px', opacity, transform}, {height: (open ? element.scrollHeight : 0) + 'px', opacity: open ? 1 : 0, transform: open ? 'translateY(0) scale(1)' : 'translateY(-6px) scale(.985)'}]
+      : [{height: height + 'px', opacity}, {height: (open ? element.scrollHeight : 0) + 'px', opacity: open ? 1 : 0}];
+    record.animation = animate(element, frames, {duration: open ? 240 : 160, fill: 'both'});
     record.animation.finished.then(() => {
       if (disclosures.get(element) !== record) return;
       element.hidden = !open; record.animation.cancel(); record.animation = null;
@@ -77,6 +78,7 @@
     reflows.get(element)?.cancel();
     change();
     const nextHeight = element.getBoundingClientRect().height;
+    if (Math.abs(nextHeight - height) < .5) return;
     const animation = animate(element, [{height: height + 'px'}, {height: nextHeight + 'px'}], {duration: 210});
     if (animation) reflows.set(element, animation);
   }
@@ -84,8 +86,12 @@
   function scopeChanged(badge, preview) {
     if (preview) reflows.get(preview)?.cancel();
     for (const element of [badge, preview].filter(Boolean)) {
-      scopeAnimations.get(element)?.cancel();
-      const animation = animate(element, [{opacity: .5, transform: 'translateY(3px)'}, {opacity: 1, transform: 'translateY(0)'}], {duration: 170});
+      const previous = scopeAnimations.get(element);
+      const current = previous?.playState === 'running' ? previous : null;
+      const startOpacity = current ? Number(getComputedStyle(element).opacity) : .55;
+      const startTransform = current ? getComputedStyle(element).transform : (element.id === 'reading-context' ? 'translateY(8px) scale(.985)' : 'translateY(3px)');
+      current?.cancel();
+      const animation = animate(element, [{opacity: startOpacity, transform: startTransform}, {opacity: 1, transform: 'translateY(0) scale(1)'}], {duration: element.id === 'reading-context' ? 230 : 180});
       if (animation) scopeAnimations.set(element, animation);
     }
   }
@@ -191,8 +197,8 @@
       {opacity: 1, transform: 'translateY(0)', offset: .87}, {opacity: 1, transform: 'translateY(0)', offset: 1}
     ], {duration: 220, easing: 'linear', fill: 'both'}));
     const motion = surface(popup, [
-      {opacity: 0, transform: 'translateY(' + shift + 'px)', clipPath: 'inset(' + (above ? '18% 0 0' : '0 0 18%') + ' 0 round 14px)'},
-      {opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 round 14px)'}
+      {opacity: 0, transform: 'translateY(' + shift + 'px)', clipPath: 'inset(' + (above ? '18% 0 0' : '0 0 18%') + ' 0 round 10px)'},
+      {opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 round 10px)'}
     ], 220, rowAnimations);
     trigger.setAttribute('aria-expanded', 'true'); trigger.setAttribute('aria-controls', popup.id); menu = {...field, popup, buttons, motion, anchor: {top: rect.top, left: rect.left}};
     const current = menu; drive(motion, true, () => { motion.state = 'open'; popup.dataset.motion = 'open'; });
@@ -226,19 +232,13 @@
   const backup = $('backup-menu');
   const backupPanel = backup.querySelector('.backup-panel');
   let backupMotion = null;
-  function positionBackup() {
-    const edge = backup.getBoundingClientRect().right;
-    const right = Math.min(innerWidth - 12, Math.max(backupPanel.offsetWidth + 12, edge));
-    backupPanel.style.right = (edge - right) + 'px';
-  }
-  window.addEventListener('resize', () => { if (backup.open) positionBackup(); });
   function toggleBackup() {
     if (backupMotion?.state === 'closing' || !backup.open) {
-      backup.open = true; positionBackup();
+      backup.open = true;
       if (!backupMotion) {
         backupMotion = surface(backupPanel, [
-          {opacity: 0, transform: 'translateY(-6px)', clipPath: 'inset(0 0 10% 0 round 16px)'},
-          {opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 round 16px)'}
+          {opacity: 0, transform: 'translateY(-6px) scale(.985)', clipPath: 'inset(0 0 10% 0 round 12px)'},
+          {opacity: 1, transform: 'translateY(0) scale(1)', clipPath: 'inset(0 round 12px)'}
         ], 230);
       }
       backupPanel.inert = false; backupPanel.removeAttribute('aria-hidden');
@@ -293,13 +293,14 @@
   function showSettingsPage(name, transition) {
     const incoming = panels.find(panel => panel.dataset.settingsPanel === name);
     const outgoing = currentSettingsPage;
+    const direction = panels.indexOf(incoming) >= panels.indexOf(outgoing) ? 1 : -1;
     currentSettingsPage = incoming;
     for (const panel of panels) {
       if (panel !== incoming && panel !== outgoing) { cancelPanel(panel); panel.hidden = true; panel.inert = false; panel.removeAttribute('aria-hidden'); }
     }
     if (incoming === outgoing && !incoming.hidden) return;
     const wasHidden = incoming.hidden;
-    const start = wasHidden ? {opacity: 0, transform: 'translateX(10px)'} : {opacity: getComputedStyle(incoming).opacity, transform: getComputedStyle(incoming).transform};
+    const start = wasHidden ? {opacity: 0, transform: `translateX(${10 * direction}px)`} : {opacity: getComputedStyle(incoming).opacity, transform: getComputedStyle(incoming).transform};
     cancelPanel(incoming); incoming.hidden = false; incoming.inert = false; incoming.removeAttribute('aria-hidden');
     if (!transition || reducedMotion.matches || outgoing === incoming) {
       if (outgoing !== incoming) { cancelPanel(outgoing); outgoing.hidden = true; outgoing.inert = false; outgoing.removeAttribute('aria-hidden'); }
@@ -307,7 +308,7 @@
     }
     const oldStyle = getComputedStyle(outgoing); const oldFrame = {opacity: oldStyle.opacity, transform: oldStyle.transform};
     cancelPanel(outgoing); outgoing.inert = true; outgoing.setAttribute('aria-hidden', 'true');
-    const exit = animate(outgoing, [oldFrame, {opacity: 0, transform: 'translateX(-8px)'}], {duration: 160, fill: 'both'});
+    const exit = animate(outgoing, [oldFrame, {opacity: 0, transform: `translateX(${-8 * direction}px)`}], {duration: 160, fill: 'both'});
     panelAnimations.set(outgoing, exit);
     exit.finished.then(() => {
       if (panelAnimations.get(outgoing) !== exit) return;
@@ -346,8 +347,8 @@
         {opacity: 1, transform: 'translateY(0)', offset: .88}, {opacity: 1, transform: 'translateY(0)', offset: 1}
       ], {duration: 280, easing: 'linear', fill: 'both'}));
       record = surface(dialog, [
-        {opacity: 0, transform: 'translateY(12px)'},
-        {opacity: 1, transform: 'translateY(0)'}
+        {opacity: 0, transform: 'translateY(10px) scale(.985)'},
+        {opacity: 1, transform: 'translateY(0) scale(1)'}
       ], 280, backdrop);
       record.scrim = scrim; dialogs.set(dialog, record);
 

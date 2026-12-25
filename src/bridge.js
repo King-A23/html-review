@@ -323,7 +323,7 @@ window.HRBridge = function HRBridge(channel, shortcutFor, docxMeta) {
     for (const rect of rects.slice(0, 250)) {
       if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > innerHeight) continue;
       const marker = document.createElement('div');
-      marker.style.cssText = 'position:absolute;box-sizing:border-box;border:1px solid #c43824;background:rgba(196,56,36,.12);border-radius:0;pointer-events:none;left:' + rect.x + 'px;top:' + rect.y + 'px;width:' + rect.width + 'px;height:' + rect.height + 'px;';
+      marker.style.cssText = 'position:absolute;box-sizing:border-box;border:1.5px solid #c43824;background:rgba(196,56,36,.09);box-shadow:0 0 0 2px rgba(255,255,255,.55);border-radius:3px;pointer-events:none;left:' + rect.x + 'px;top:' + rect.y + 'px;width:' + rect.width + 'px;height:' + rect.height + 'px;';
       overlayRoot.appendChild(marker);
     }
   }
