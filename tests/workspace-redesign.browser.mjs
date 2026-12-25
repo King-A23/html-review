@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {ensureBackup, revealCommand} from './backup-ui.mjs';
+import {waitPreviewLayout} from './preview-layout.mjs';
 
 const url = new URL('../index.html', import.meta.url).href;
 const browser = await chromium.launch({headless:true, executablePath:process.env.BROWSER_PATH || undefined});
@@ -25,6 +26,8 @@ async function checkBar(width) {
   await page.setViewportSize({width,height:850});
   const compact = width <= 760;
   await page.waitForFunction(compact => Boolean(document.querySelector('#mobile-tools #reading-tools')) === compact, compact);
+  // The sidebar can resize on a later observer tick without changing mobile mode.
+  await waitPreviewLayout(page);
   const box = await byId('preview-frame').boundingBox();
   assert.equal(box.y, compact ? 56 : 68, 'preview position at ' + width);
   assert.equal(await byId('sidebar-toggle').isVisible(), !compact);

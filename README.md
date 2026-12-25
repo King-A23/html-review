@@ -8,7 +8,7 @@
 
 下载后用浏览器打开即可使用，无需安装、登录、启动服务器或配置 AI 服务。界面目前为中文，面向 Windows、macOS 和 Linux 的现代桌面浏览器；推荐 Chrome 或 Edge。
 
-**v0.4.0** 带来夜航等七种界面风格，将桌面审阅工具收进一行。右侧编辑区可连续写批注，也可按需折叠。[查看本版更新](docs/releases/v0.4.0.md)
+**v0.5.0** 重绘了夜航之外的六套主题，从欢迎页到批注栏都有各自的设计。打开文档后，原稿保留自己的颜色。[查看六套主题](docs/media/themes-v0.5.0.png) · [本版更新](docs/releases/v0.5.0.md)
 
 ![HTML Review 的 Word 与 PDF 真实批注操作](docs/media/documents-demo.gif)
 
@@ -42,7 +42,7 @@
 
 右栏默认展开。写整份文档的意见时，按 `⌘ / Ctrl + Enter` 保存后可以直接接着写。点「添加批注」旁的**收起**可腾出空间看记录，草稿和所选原文会保留。顶部的侧栏图标单独控制整栏。
 
-首次打开默认使用**夜航**。在 **设置 → 工作区 → 界面风格** 可切换夜航、瑞士、书页、图录、蓝印、剪纸和山岚。已有的外观和编辑区折叠偏好会保留在本机。夜航的星环只在欢迎页跟随鼠标，打开文档后会停止渲染，原稿保留自己的颜色。开启系统「减少动态效果」即可使用静态画面。
+首次打开默认使用**夜航**。在 **设置 → 工作区 → 界面风格** 可切换夜航、瑞士、书页、图录、蓝印、剪纸和山岚。已有的外观和编辑区折叠偏好会保留在本机。夜航的星环、瑞士的折页和蓝印的三叶结在欢迎页跟随鼠标。打开文档后，封面动效停止，原稿保留自己的颜色。开启系统「减少动态效果」即可使用静态画面。
 
 ## 保存与交接
 
@@ -78,10 +78,10 @@ HTML 主要面向**独立 HTML**，以及所选文件夹内带相对 CSS、图�
 
 HTML 示例：[独立页面](examples/demo.html) · [已有分页](examples/pages.html) · [带本地资源](examples/with-assets/index.html) · [可编辑批注副本](examples/demo.review.html)
 
-浏览器可用单文件 HTML，ZIP 套件另含示例、使用说明和交接脚本。Release 还提供 Apple Silicon 桌面安装包与浏览器版校验文件。[v0.4.0 Release](https://github.com/King-A23/html-review/releases/tag/v0.4.0)
+浏览器可用单文件 HTML，ZIP 套件另含示例、使用说明和交接脚本。Release 还提供 Apple Silicon 桌面安装包与浏览器版校验文件。[v0.5.0 Release](https://github.com/King-A23/html-review/releases/tag/v0.5.0)
 ## Windows 桌面版
 
-Windows x64 安装包支持从资源管理器打开文档、在独立窗口审阅多份文件，以及保存副本和恢复批注。安装包未签名，首次运行可能触发 SmartScreen；SHA-256 见 Release 正文。[v0.4.0 下载](https://github.com/King-A23/html-review/releases/tag/v0.4.0) · [Windows 安装与构建](docs/WINDOWS.md)
+Windows x64 安装包支持从资源管理器打开文档、在独立窗口审阅多份文件，以及保存副本和恢复批注。安装包未签名，首次运行可能触发 SmartScreen；SHA-256 见 Release 正文。[v0.5.0 下载](https://github.com/King-A23/html-review/releases/tag/v0.5.0) · [Windows 安装与构建](docs/WINDOWS.md)
 
 ## macOS 桌面版
 

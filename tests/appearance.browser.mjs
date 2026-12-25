@@ -120,7 +120,7 @@ async function assertPrimaryContrast(page, selector = '#open-button') {
       return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue);
     }
     const style = getComputedStyle(node);
-    // Check the solid fallback and the stops of the night theme's opaque gradient.
+    // Check the solid fallback and all opaque gradient stops in each theme.
     const backgrounds = [style.backgroundColor, ...(style.backgroundImage.match(/rgb\([^)]+\)/g) ?? [])];
     const ink = luminance(style.color);
     return Math.min(...backgrounds.map(color => {
@@ -191,6 +191,11 @@ try {
   for (const theme of themes) {
     const settings = await appearanceSettings(page);
     await choose(page, theme);
+    const thumbnails = await settings.locator('.appearance-choice .sample-page').evaluateAll(images => {
+      const sources = images.map(image => getComputedStyle(image).backgroundImage);
+      return {unique: new Set(sources).size, embedded: sources.every(s => s.startsWith('url("data:image/webp;'))};
+    });
+    assert.deepEqual(thumbnails, {unique: themes.length, embedded: true}, 'Every cover has its own thumbnail while ' + theme + ' is active');
     await screenshot(page, theme + '-settings');
     await close(page, settings);
     assert(await page.locator('#settings-button').evaluate(node => node === document.activeElement),

@@ -4,7 +4,7 @@ HTML Review 桌面版使用 Electron，离线运行，复用网页版本的 HTML
 
 ## 本机使用
 
-下载 Apple Silicon（arm64）版 DMG，打开后将 HTML Review 拖入「应用程序」。这是可选桌面测试版，安装包未使用 Developer ID 签名，亦未通过 Apple 公证。可用浏览器打开离线 HTML 版。[下载 macOS 安装包](https://github.com/King-A23/html-review/releases/download/v0.4.0/HTML-Review-0.4.0-arm64.dmg) · [其他下载](https://github.com/King-A23/html-review/releases/tag/v0.4.0)
+下载 Apple Silicon（arm64）版 DMG，打开后将 HTML Review 拖入「应用程序」。这是可选桌面测试版，安装包未使用 Developer ID 签名，亦未通过 Apple 公证。可用浏览器打开离线 HTML 版。[下载 macOS 安装包](https://github.com/King-A23/html-review/releases/download/v0.5.0/HTML-Review-0.5.0-arm64.dmg) · [其他下载](https://github.com/King-A23/html-review/releases/tag/v0.5.0)
 
 - 「文件 → 打开文档」或 `⌘O`：选择 HTML、DOCX、PPTX、PDF 或轻量批注 JSON。
 - 「文件 → 通过路径打开」或 `⌥⌘O`：粘贴完整文件路径，按回车打开。欢迎页也有「通过路径打开」入口。普通系统选择器中可按 `⇧⌘G` 输入路径。

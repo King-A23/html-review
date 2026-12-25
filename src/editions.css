@@ -1,0 +1,490 @@
+/* The art is confined to row one. It never intercepts a drop or sizes the
+   welcome screen, so even a large illustration cannot displace the actions. */
+.edition-view,.plate-label,.plate-id {display:none;}
+/* Measure the actual space left by messages, not the entire window. The
+   stage scrolls when text zoom alone needs more than a screen. */
+:root:not([data-appearance=night]) .workspace:not(.has-document) .preview-stage {container:desk / size;}
+:root:not([data-appearance=night]) .welcome-footer {grid-row:2;}
+:root:not([data-appearance=night]) .welcome {
+  --title-size:clamp(40px,min(5.24vw,9.4dvh),98px);
+  --inset:max(8.5vw,calc(50% - 852px));
+  --axis:calc(50% + min(22.2vw,410px));
+  --art-width:min(50vw,78dvh,950px);
+  position:relative; isolation:isolate; background:var(--cover-art); overflow:hidden;
+}
+:root:not([data-appearance=night]) .edition-view {
+  display:block; grid-area:1 / 1; position:relative; isolation:isolate; min-height:0; min-width:0;
+  margin:0; container:plate / size; pointer-events:none; user-select:none; overflow:hidden; --pan-x:0; --pan-y:0;
+}
+.print-mount {
+  position:absolute; left:var(--axis); top:50%; translate:-50% -50%; width:var(--art-width);
+  aspect-ratio:1; isolation:isolate;
+}
+.print-art,.print-light,.edition-view::after {position:absolute;inset:0;}
+.print-art {background:var(--print) center/contain no-repeat;}
+.print-art:has(canvas) {background-image:none;}
+.print-art canvas {width:100%;height:100%;display:block;}
+.print-light {overflow:hidden;}
+.print-detail {position:absolute;pointer-events:none;}
+.edition-view::after {content:"";background:var(--grain);opacity:.48;mix-blend-mode:multiply;}
+:root:not([data-appearance=night]) .welcome-copy {
+  grid-area:1 / 1; position:relative; z-index:1; align-self:center; justify-self:start;
+  margin:0 0 0 var(--inset); padding:clamp(25px,5dvh,72px) 0;
+}
+:root:not([data-appearance=night]) .welcome-formats {
+  font:550 clamp(11px,.9vw,14px)/1.5 var(--display-mono); color:var(--key-ink); gap:13px;
+  word-spacing:.22em; letter-spacing:.04em;
+}
+:root:not([data-appearance=night]) .welcome-formats::before {height:2px; width:31px; background:currentColor;}
+:root:not([data-appearance=night]) .welcome h2 {
+  font:680 var(--title-size)/1.2 var(--type-ui); color:var(--ink); letter-spacing:-.038em;
+  margin:clamp(14px,3dvh,30px) 0 clamp(16px,2.8dvh,28px); white-space:nowrap;
+}
+:root:not([data-appearance=night]) .welcome-copy>p {
+  padding:0; margin:0; border:0; color:var(--muted); line-height:1.7; font-size:clamp(15px,1.26vw,20px); letter-spacing:.024em;
+}
+:root:not([data-appearance=night]) .welcome-actions {gap:15px;margin:clamp(22px,4dvh,40px) 0 clamp(16px,2.6dvh,26px);}
+:root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {
+  padding:12px 23px; min-height:50px; gap:17px; font:590 15px/1.4 var(--type-ui);letter-spacing:.014em;
+}
+:root:not([data-appearance=night]) .welcome-actions .icon {width:17px;height:17px;stroke-width:1.95;}
+:root:not([data-appearance=night]) .welcome-shortcut {gap:7px; color:var(--muted); font-size:12px;}
+:root:not([data-appearance=night]) .welcome-shortcut .text-button {color:var(--key-ink);font-size:12px;padding:0 0 0 6px;}
+:root:not([data-appearance=night]) .open-shortcut {gap:4px;}
+:root:not([data-appearance=night]) .welcome-shortcut kbd {
+  color:var(--ink); border:1px solid var(--jacket-line); background:var(--jacket-soft,var(--enamel));
+  box-shadow:inset 0 1px 0 #ffffff21,0 1.5px 0 var(--jacket-line),0 2px 4px #0001;
+}
+
+/* Swiss international print. The fan's physical shadow lies behind a
+   registration box; straight black type carries the left edge of the grid. */
+:root[data-appearance=swiss] .welcome {--art-width:min(51vw,95cqh,1060px);--axis:calc(50% + min(21.4vw,400px));}
+[data-appearance=swiss] .edition-view::before {
+  content:"";position:absolute; inset:0 var(--trim); opacity:.45;
+  background:repeating-linear-gradient(90deg,#19120a14 0 1px,transparent 1px 12.5%);
+  border-right:1px solid #19120a14;
+}
+[data-appearance=swiss] .print-mount::before {
+  content:""; position:absolute; left:16%; right:15%; bottom:5%;height:7%; border-radius:100%;
+  background:#36261536;filter:blur(clamp(9px,1.4vw,30px)); transform:translateX(calc(var(--pan-x)*-4%)) rotate(-5deg);
+}
+[data-appearance=swiss] .print-detail {
+  --registration:linear-gradient(#393d38,#393d38);
+  width:calc(var(--art-width)*.956); aspect-ratio:1.04;
+  top:50%; left:var(--axis); translate:-50% -50%;
+  background:var(--registration) 0 6px / 13px 1px,var(--registration) 6px 0 / 1px 13px,
+    var(--registration) 100% 6px / 13px 1px,var(--registration) right 6px top / 1px 13px,
+    var(--registration) left bottom 6px / 13px 1px,var(--registration) 6px 100% / 1px 13px,
+    var(--registration) right bottom 6px / 13px 1px,var(--registration) right 6px bottom / 1px 13px;
+  background-repeat:no-repeat;
+}
+:root[data-appearance=swiss] .welcome h2 {font-weight:790; letter-spacing:-.055em; line-height:1.17;}
+[data-appearance=swiss] .welcome h2 span {color:var(--accent);}
+:root[data-appearance=swiss] .welcome-formats {color:var(--ink); word-spacing:.12em;letter-spacing:.005em;}
+:root[data-appearance=swiss] .welcome-formats::before {
+  height:12px;width:29px; transform:skew(-24deg);
+  background:repeating-linear-gradient(90deg,var(--spot) 0 5px,transparent 5px 8px);
+}
+:root[data-appearance=swiss] .welcome-copy>p {border-top:1px solid #201d1b46; padding-top:20px;}
+:root[data-appearance=swiss] .welcome-actions #example-button {background:#fcfcfa;border-color:#22251f61;}
+:root[data-appearance=swiss] .brand .brand-mark {rotate:-5deg; border-radius:2px;box-shadow:2px 2px 0 #fff,3px 3px 0 #252924;}
+
+/* Folio. A blind rule, silk marker and type on a single sheet of rag paper.
+   The central column sits entirely inside the unprinted part of the engraving. */
+:root[data-appearance=folio] .welcome {--title-size:clamp(40px,min(5.08vw,8.4dvh),86px);}
+[data-appearance=folio] .print-mount,[data-appearance=mist] .print-mount {
+  inset:0;translate:none; width:auto;aspect-ratio:auto;
+}
+[data-appearance=folio] .print-art {background-size:cover;background-position:center 45%;}
+[data-appearance=folio] .print-light {
+  background:linear-gradient(90deg,#47230e28 0,#fff2ce21 1%,transparent 3% 97%,#58361520),
+    linear-gradient(90deg,#ffeac508 16%,#fff8e247 45%,#fff8e247 55%,#ffeac508 84%);
+  box-shadow:inset 0 1px 4px #46221323,inset 0 0 54px #51291618;
+}
+[data-appearance=folio] .print-light::before {
+  content:"";position:absolute; inset:14px 19px; border:1px solid #92633789;
+  box-shadow:0 0 0 3px #fbe8cc42,0 0 0 4px #97673378,inset 0 1px 0 #fff5;
+}
+[data-appearance=folio] .print-light::after {
+  content:""; position:absolute; inset:-60%; background:linear-gradient(112deg,transparent 38%,#fff1cc6b 52%,transparent 63%);
+  transform:translateX(calc(var(--pan-x)*14%));mix-blend-mode:soft-light;
+}
+[data-appearance=folio] .print-detail {
+  top:0;left:50%;width:clamp(24px,2.55vw,42px);height:clamp(46px,11dvh,112px);
+  translate:-50% 0; transform-origin:center top; transform:rotate(calc(var(--pan-x)*-2deg));
+  filter:drop-shadow(1px 3px 2px #46261950);
+}
+[data-appearance=folio] .print-detail::before {
+  content:"";position:absolute;inset:0;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 13px),0 100%);
+  background:linear-gradient(90deg,#3e091b 0,#912f42 6%,#dfad6a 8%,#832839 12%,#a3404c 34%,#6d1e34 86%,#e0ba75 92%,#652134 96%),
+    repeating-linear-gradient(0deg,#fff3 0 1px,#0004 1px 2px);
+  background-blend-mode:soft-light;
+}
+[data-appearance=folio] .print-detail::after {
+  content:""; position:absolute; width:23%; aspect-ratio:1; bottom:32%;left:38%; rotate:45deg;
+  border:1px solid #fde3a6; box-shadow:inset 0 0 0 2px #7b2437; background:#e9b970;
+}
+:root[data-appearance=folio] .welcome-copy {justify-self:center;text-align:center;margin:0;padding:52px 0 34px;}
+:root[data-appearance=folio] .welcome-formats {
+  font:italic 500 clamp(14px,1.23vw,19px)/1.3 var(--display-serif);letter-spacing:.025em; word-spacing:.13em;
+}
+:root[data-appearance=folio] .welcome-formats::before, [data-appearance=folio] .welcome-formats::after {
+  content:"";height:1px; width:34px; background:var(--spot);
+}
+:root[data-appearance=folio] .welcome h2 {
+  font-family:var(--display-serif);font-weight:600;line-height:1.36;letter-spacing:.055em; text-indent:.4em;
+  color:#421f1a;text-shadow:0 1px 0 #fff8;
+}
+[data-appearance=folio] .welcome h2 span {display:inline-block;text-indent:.4em;color:#772939;}
+:root[data-appearance=folio] .welcome-copy>p {font-family:var(--display-serif);font-weight:600;letter-spacing:.075em;margin:auto;color:#644134;}
+[data-appearance=folio] :is(.welcome-actions,.welcome-shortcut) {justify-content:center;}
+:root[data-appearance=folio] #welcome .welcome-actions #open-button {outline:1px solid #efc493b5;outline-offset:-4px;}
+:root[data-appearance=folio] #welcome .welcome-actions #open-button:focus-visible {box-shadow:0 0 0 3px #fff5df,0 0 0 5px var(--accent);}
+:root[data-appearance=folio] .welcome-actions #example-button {border-color:#9766438c;background-color:#fff6e2ab;}
+:root[data-appearance=folio] .brand-mark {border-radius:2px; color:#ffe5ad; box-shadow:inset 2px 0 0 #672128,inset 4px 0 0 #dfa563,1px 2px 0 #99613c75;}
+:root[data-appearance=folio] .brand-mark::before {margin-left:2px;}
+
+/* Atelier. A mounted photographic plate with a copper liner and a gallery
+   light whose reflection moves independently of the sculpture. */
+:root[data-appearance=atelier] .welcome {
+  --title-size:clamp(40px,min(5.03vw,8.9dvh),88px);
+  --art-width:min(36vw,80cqh - 100px,670px); --axis:calc(50% + min(21.1vw,392px));
+}
+[data-appearance=atelier] .edition-view::before {
+  content:"";position:absolute;inset:-35%;background:linear-gradient(125deg,transparent 27%,#7b9d5f19 56%,transparent 70%);
+  transform:translateX(calc(var(--pan-x)*6%));
+}
+[data-appearance=atelier] .print-mount {
+  top:47.6%; aspect-ratio:4/5; box-shadow:0 0 0 1px #ce9f67,0 0 0 6px #12281e,0 0 0 7px #987453,
+    0 0 0 9px #091c17,0 4px 10px 8px #0004,12px 32px 48px -8px #020e0b9e;
+}
+[data-appearance=atelier] .print-art {background-size:cover;box-shadow:inset 1px 1px 8px #000b;}
+[data-appearance=atelier] .print-light {border:1px solid #f4c88e4d;}
+[data-appearance=atelier] .print-light::before {
+  content:"";position:absolute;inset:-60%;
+  background:linear-gradient(115deg,transparent 30%,#ffe3a10a 39%,#ffe9bf20 43%,#fffff90a 44%,transparent 54%);
+  transform:translate3d(calc(var(--pan-x)*19%),calc(var(--pan-y)*-9%),0);mix-blend-mode:screen;
+}
+[data-appearance=atelier] .plate-label {
+  display:flex; align-items:center; justify-content:center; gap:13px; position:absolute;
+  top:calc(47.6% + var(--art-width)*.625 + 25px);left:var(--axis); translate:-50% 0;
+  font:500 12px/1.5 var(--display-serif); letter-spacing:.23em;color:#f2d9b5; white-space:nowrap;
+}
+[data-appearance=atelier] .plate-label::before,[data-appearance=atelier] .plate-label::after {
+  content:"";width:32px;height:1px;background:#dca76c96;
+}
+[data-appearance=atelier] .plate-label i {font-size:14px;letter-spacing:.045em;}
+:root[data-appearance=atelier] .welcome-formats {font-family:var(--display-serif);font-size:15px;letter-spacing:.12em;}
+:root[data-appearance=atelier] .welcome-formats::before {
+  width:11px;height:11px;border:1px solid #f5c789;background:linear-gradient(120deg,#ae6b32,#ffe0a4 48%,#c0833e);
+  border-radius:50%;box-shadow:0 0 14px #d3924455;
+}
+:root[data-appearance=atelier] .welcome h2 {font-family:var(--display-serif);font-weight:540;letter-spacing:.025em;line-height:1.36;}
+[data-appearance=atelier] .welcome h2 span {color:#efc18b;}
+:root[data-appearance=atelier] .welcome-copy>p {border-left:1px solid #efc18b91;padding-left:17px;}
+:root[data-appearance=atelier] .brand-mark {background:var(--jacket-action);color:var(--jacket-text);border-radius:14px 14px 2px 2px;}
+:root[data-appearance=atelier] .brand-mark::before {inset:32% 23% 21%;}
+
+/* Proof. A fine cyanotype grid and the construction circles live behind
+   the surface mesh. All lines and calibration marks are local to this sheet. */
+:root[data-appearance=proof] .welcome {--art-width:min(53vw,95cqh,1000px);}
+[data-appearance=proof] .edition-view::before {
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,#e2f4ff91 0 1px,transparent 1px 100px) center top/100% 12px no-repeat,
+    repeating-linear-gradient(90deg,#e2f4ff5c 0 1px,transparent 1px 10px) center top/100% 5px no-repeat,
+    repeating-linear-gradient(0deg,#e2f4ff70 0 1px,transparent 1px 100px) right center/12px 100% no-repeat,
+    repeating-linear-gradient(0deg,#e2f4ff50 0 1px,transparent 1px 10px) right center/5px 100% no-repeat,
+    linear-gradient(90deg,#08265a4f,transparent 68%),
+    linear-gradient(90deg,#d2f7ff11 1px,transparent 1px) center / 100px 100px,
+    linear-gradient(#d2f7ff11 1px,transparent 1px) center / 100px 100px,
+    linear-gradient(90deg,#d2f7ff0b 1px,transparent 1px) center / 20px 20px,
+    linear-gradient(#d2f7ff0b 1px,transparent 1px) center / 20px 20px;
+}
+[data-appearance=proof] .print-mount::before,[data-appearance=proof] .print-mount::after {
+  content:"";position:absolute;inset:4.5%; z-index:-1; border-radius:50%;border:1px solid #c9faff60;
+}
+[data-appearance=proof] .print-mount::after {
+  inset:6%;border-style:dashed;
+  background:repeating-conic-gradient(#bbecff61 0deg .14deg,transparent .14deg 2.5deg);
+  mask-image:radial-gradient(closest-side,transparent 97.4%,#000 97.8%);
+  transform:rotate(calc(var(--pan-x)*-6deg));
+}
+[data-appearance=proof] .print-mount {
+  background:linear-gradient(#cfedff4f,#cfedff4f) center / 100% 1px,
+    linear-gradient(#cfedff4f,#cfedff4f) center / 1px 100%,
+    linear-gradient(135deg,transparent 49.9%,#bbdaff45 50%,transparent 50.1%) center / 76% 76%;
+  background-repeat:no-repeat;
+}
+[data-appearance=proof] .print-detail {
+  width:calc(var(--art-width)*.909);left:var(--axis);top:50%;translate:-50% -50%;
+  height:8px;transform:rotate(-45deg);
+}
+[data-appearance=proof] .print-detail::before,[data-appearance=proof] .print-detail::after {
+  content:"";position:absolute;width:7px;height:7px;border-radius:50%;left:-3px;
+  background:var(--spot);box-shadow:0 0 0 3px #143d76,0 0 0 4px #ffdfaad4,0 0 16px #ffce71aa;
+}
+[data-appearance=proof] .print-detail::after {left:auto;right:-3px;}
+[data-appearance=proof] .plate-id {
+  display:block;position:absolute;top:calc(50% + var(--art-width)*.426);left:calc(var(--axis) + var(--art-width)*.295);
+  color:#c6e6ff; font:500 12px/1.5 var(--display-mono);letter-spacing:.07em;
+}
+:root[data-appearance=proof] .welcome-formats {text-transform:uppercase;font-weight:500;letter-spacing:.08em;}
+:root[data-appearance=proof] .welcome-formats::before {
+  width:15px;height:15px;background:linear-gradient(var(--spot),var(--spot)) center / 100% 2px,
+    linear-gradient(var(--spot),var(--spot)) center / 2px 100%; background-repeat:no-repeat;
+}
+:root[data-appearance=proof] .welcome h2 {font-weight:610;letter-spacing:-.014em;line-height:1.25;}
+[data-appearance=proof] .welcome h2 span {color:#a9e3ff;}
+:root[data-appearance=proof] .brand-mark {color:#ecfaff; background:#2863bc;border:1px solid #bbe8ffbe;box-shadow:3px 3px 0 #bce7ff42;}
+
+/* Cut. The print already contains the cast shadows between cut layers.
+   The only moving pieces are two separate folded paper scraps beside it. */
+:root[data-appearance=cut] .welcome {--art-width:min(46.5vw,87cqh,900px);}
+[data-appearance=cut] .print-art {
+  mask-image:linear-gradient(90deg,transparent,#000 1.9% 97.3%,transparent),
+    linear-gradient(transparent,#000 2.6% 97%,transparent),
+    radial-gradient(ellipse 73% 73%,#000 93%,transparent);
+  mask-composite:intersect;
+}
+[data-appearance=cut] .print-detail {
+  width:5.7%;left:calc(var(--axis) - var(--art-width)*.54);top:calc(50% - var(--art-width)*.185);
+  rotate:-16deg;filter:drop-shadow(3px 6px 3px #48230f4d);aspect-ratio:1;
+  transform:translate3d(calc(var(--pan-x)*8px),calc(var(--pan-y)*-13px),0) rotate(calc(var(--pan-x)*8deg));
+}
+[data-appearance=cut] .print-detail::before,[data-appearance=cut] .print-detail::after {
+  content:"";position:absolute;inset:11%; background:var(--grain),linear-gradient(104deg,#ff5433 45%,#e93117 46%);
+  clip-path:polygon(47% 0,59% 33%,95% 11%,72% 46%,100% 66%,64% 62%,58% 100%,42% 68%,9% 84%,28% 53%,0 29%,36% 37%);
+}
+[data-appearance=cut] .print-detail::after {
+  inset:100% 120% -45% -65%;background:var(--grain),linear-gradient(117deg,#2455ae 48%,#173aa5 49%);rotate:14deg;
+}
+:root[data-appearance=cut] .welcome h2 {font-weight:840; letter-spacing:-.03em;line-height:1.22;}
+[data-appearance=cut] .welcome h2 span {isolation:isolate;position:relative;display:inline-block; color:#143ba5;}
+[data-appearance=cut] .welcome h2 span::before {
+  content:"";position:absolute;inset:65% 10% 5% -1%;z-index:-1;background:var(--grain),#ffd44e;
+  clip-path:polygon(0 24%,30% 14%,53% 18%,100% 0,98% 84%,65% 86%,29% 94%,3% 100%);rotate:-1deg;
+}
+:root[data-appearance=cut] .welcome-formats {
+  rotate:-2.4deg;padding:7px 15px;background:var(--grain),#ffd249;color:var(--ink);box-shadow:1px 2px 2px #81430a22;
+  font-weight:700;letter-spacing:.02em;
+}
+:root[data-appearance=cut] .welcome-formats::before {display:none;}
+:root[data-appearance=cut] .brand-mark {rotate:-6deg;box-shadow:2px 2px 0 #ffc52d,4px 4px 0 #e34228;}
+:root[data-appearance=cut] :is(#welcome .welcome-actions button,#save-button,#stage-action button,.recovery-banner button.primary):enabled {
+  border:1.5px solid #191f2a;box-shadow:3px 3px 0 #191f2a,var(--edge-light);
+}
+:root[data-appearance=cut] #welcome #example-button {background:var(--grain),#fffcf0;}
+:root[data-appearance=cut] :is(#welcome .welcome-actions button,#save-button,#stage-action button,.recovery-banner button.primary):enabled:active {
+  box-shadow:1px 1px 0 #191f2a,var(--well);
+}
+
+/* Mist. Two vertical lines are read right-to-left like a handscroll. The
+   controls stay horizontal and grouped beneath the inscription. */
+:root[data-appearance=mist] .welcome {
+  --title-size:clamp(33px,min(4.26vw,11cqh - 34px),76px);
+  --inset:max(7vw,calc(50% - 765px));
+}
+[data-appearance=mist] .print-art {
+  background-size:cover; background-position:74% center;
+  mask-image:linear-gradient(90deg,transparent,#000 41%);
+}
+@container plate (min-aspect-ratio: 2/1) {
+  [data-appearance=mist] .print-art {
+    background-position:right center;background-size:auto 100%;
+    mask-image:linear-gradient(90deg,transparent max(0px,100% - 200cqh),#000 calc(100% - 121cqh));
+  }
+}
+[data-appearance=mist] .print-light::before,[data-appearance=mist] .print-light::after {
+  content:"";position:absolute;right:8%;width:52%;height:12%;top:34%;rotate:-8deg;
+  background:linear-gradient(178deg,transparent,#faf4ea9a 55%,transparent);filter:blur(17px);
+  transform:translate3d(calc(var(--pan-x)*-6%),calc(var(--pan-y)*16%),0);
+}
+[data-appearance=mist] .print-light::after {right:24%;top:56%;height:9%;rotate:-11deg;transform:translateX(calc(var(--pan-x)*6%));}
+:root[data-appearance=mist] .welcome-copy {
+  display:flex;flex-flow:column nowrap;align-items:center;width:min(34vw,550px);padding-block:20px;
+}
+:root[data-appearance=mist] .welcome-formats {font:500 clamp(12px,1vw,16px)/1.5 var(--display-serif);letter-spacing:.105em;color:#355a52;}
+:root[data-appearance=mist] .welcome-formats::before {display:none;}
+:root[data-appearance=mist] .welcome h2 {
+  position:relative;writing-mode:vertical-rl; text-orientation:upright;
+  font-family:var(--display-serif);font-weight:540; letter-spacing:.07em; line-height:1.48;
+  margin:clamp(14px,2.6dvh,26px) 0 0;color:#173e39;
+}
+:root[data-appearance=mist] .welcome h2 span {text-indent:.8em;display:inline-block;}
+[data-appearance=mist] .welcome h2::after {
+  content:"山岚";position:absolute; writing-mode:vertical-rl; bottom:1.7em; left:-2.1em;
+  font:600 clamp(11px,1vw,17px)/1.6 var(--display-serif);letter-spacing:.14em; padding:.28em .04em;
+  border:1px solid #a43828; border-radius:3px; box-shadow:inset 0 0 0 1.5px #fcebd9;
+  background:var(--grain),#a63d2e;color:#fff3dc; rotate:-3deg;
+}
+:root[data-appearance=mist] .welcome-copy>p {
+  font:600 clamp(14px,1.12vw,19px)/1.6 var(--display-serif); letter-spacing:.06em;color:#33534f;
+}
+:root[data-appearance=mist] .brand-mark {
+  color:#fef6e8;border-radius:4px;rotate:-3deg;
+  background:var(--grain),#a73a2b;box-shadow:inset 0 0 0 1px #ad3525,inset 0 0 0 2.5px #fbead0;
+}
+
+/* Short windows retain the entire main action. Compact screens put the
+   illustration in its own grid row, except the centered folio border. */
+@media(min-width:761px) and (max-width:1050px) {
+  :root:not([data-appearance=night]) .welcome {--inset:6vw;}
+  :root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {padding-inline:16px;gap:12px;}
+  :root[data-appearance=mist] .welcome-copy {width:38vw;}
+  :root[data-appearance=mist] .welcome-shortcut {justify-content:center;}
+  @container plate (max-aspect-ratio:3/2) {
+    :root[data-appearance=folio] .print-art {background-size:100% 100%;}
+  }
+}
+@media(min-width:761px) and (max-height:695px) {
+  :root:not([data-appearance=night]) .welcome-copy {padding-block:23px;}
+  :root:not([data-appearance=night]) .welcome-actions {margin:19px 0 14px;}
+  :root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {min-height:43px;padding-block:9px;}
+  :root[data-appearance=folio] .print-detail {height:7dvh;}
+  :root[data-appearance=folio] .welcome-copy {padding-top:51px;}
+}
+/* A wide, shallow window can also contain a recovery strip. Base type and
+   margins on the remaining desk height, reserving room for the bookmark. */
+@media(min-width:761px) and (min-height:501px) {
+  @container desk (max-height:480px) {
+    :root:not([data-appearance=night]) .welcome {--title-size:min(4.8vw,9.8cqh);}
+    :root:not([data-appearance=night]) .welcome-copy {padding-block:10px;}
+    :root:not([data-appearance=night]) .welcome h2 {margin-block:2.4cqh;}
+    :root:not([data-appearance=night]) .welcome-copy>p {font-size:clamp(14px,3.7cqh,17px);}
+    :root:not([data-appearance=night]) .welcome-actions {margin-block:3.4cqh 2.3cqh;}
+    :root[data-appearance=folio] .welcome-copy {padding-top:10cqh;}
+    :root[data-appearance=folio] .print-detail {height:8cqh;}
+    :root[data-appearance=folio] .welcome-formats {font-size:15px;}
+  }
+}
+@container desk (max-height:610px) {
+  :root[data-appearance=mist] .welcome h2 {writing-mode:horizontal-tb;margin:15px 0;line-height:1.4;}
+  :root[data-appearance=mist] .welcome h2 span {text-indent:0;}
+  :root[data-appearance=mist] .welcome h2::after {left:auto;right:0;bottom:auto;top:-.6em;}
+}
+@container plate (max-height:440px) {
+  :root[data-appearance=atelier] .print-mount {top:50%;width:min(35vw,80cqh - 40px);}
+  :root[data-appearance=atelier] .plate-label {display:none;}
+}
+@media(max-width:760px) and (min-height:501px), (max-width:529px), (max-aspect-ratio:9/10) {
+  :root:not([data-appearance=night]) .welcome {
+    --title-size:clamp(31px,min(9.9vw,5.45dvh),56px);
+    --axis:50%; --art-width:min(81vw,39dvh,96cqh,510px);
+    grid-template-rows:minmax(clamp(76px,20cqh,96px),1fr) auto auto;
+  }
+  :root:not([data-appearance=night]) .welcome-copy {
+    grid-area:2/1; justify-self:center;text-align:center; margin:0; padding:12px 8px clamp(23px,5.3dvh,50px);width:100%;
+  }
+  :root:not([data-appearance=night]) .welcome h2 {margin:14px 0;line-height:1.24;padding-left:.42em;}
+  :root:not([data-appearance=night]) .welcome-copy>p {
+    font-size:clamp(13px,3.54vw,16px);padding:0; border:0; margin:0 auto;letter-spacing:0;
+  }
+  :root:not([data-appearance=night]) .welcome-formats {font-size:11px;}
+  :root:not([data-appearance=night]) .welcome-actions {justify-content:center;gap:11px;margin:23px 0 17px;}
+  :root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {
+    font-size:14px;min-height:46px;gap:11px;padding:10px 17px;
+  }
+  :root:not([data-appearance=night]) .welcome-shortcut {justify-content:center;gap:5px;font-size:11px;}
+  :root:not([data-appearance=night]) .welcome-shortcut .text-button {font-size:11px;padding-left:3px;}
+  :root:not([data-appearance=night]) .welcome-footer {grid-row:3;}
+  /* In the stacked layout fade the grid and paper light, never the artwork. */
+  :root:is([data-appearance=swiss],[data-appearance=proof]) .edition-view::before,
+  :root:not([data-appearance=night]) .edition-view::after {mask-image:linear-gradient(#000 76%,transparent);}
+  :root[data-appearance=swiss] .welcome {--art-width:min(89vw,45dvh,96cqh,560px);}
+  :root[data-appearance=swiss] .print-detail {width:calc(var(--art-width)*.93);aspect-ratio:1.13;}
+  :root[data-appearance=folio] .welcome {
+    --title-size:clamp(29px,min(8.65vw,5.3dvh),54px);grid-template-rows:1fr auto;
+  }
+  :root[data-appearance=folio] .welcome-copy {grid-area:1/1;padding-block:76px 48px;}
+  :root[data-appearance=folio] .welcome-formats {font-size:13px;}
+  :root[data-appearance=folio] .welcome h2 {padding-left:0;line-height:1.45; letter-spacing:.025em;}
+  :root[data-appearance=folio] .welcome-footer {grid-row:2;}
+  :root[data-appearance=folio] .print-art {
+    background:var(--print) center top/100% auto no-repeat,var(--print) center bottom/100% auto no-repeat,var(--cover-base);
+    mask-image:linear-gradient(#000 0%,#0008 14%,transparent 30% 72%,#0006 84%,#000);
+  }
+  :root[data-appearance=folio] .print-light::before {inset:9px;}
+  :root[data-appearance=folio] .print-detail {height:min(10dvh,79px);}
+  :root[data-appearance=atelier] .welcome {--art-width:min(66vw,30dvh,76cqh - 20px,355px);}
+  :root[data-appearance=atelier] .print-mount {top:50%;width:var(--art-width);}
+  :root[data-appearance=atelier] .plate-label {display:none;}
+  :root[data-appearance=atelier] .welcome-formats {font-size:13px;}
+  [data-appearance=proof] .plate-id {display:none;}
+  :root[data-appearance=cut] .welcome {
+    --art-width:min(76vw,36dvh,94cqh,442px);
+    --cover-art:linear-gradient(171deg,var(--cover-base) 46%,#fff4db);
+  }
+  :root[data-appearance=cut] .print-detail {width:min(10vw,13cqh,40px);}
+  :root[data-appearance=mist] .welcome {--title-size:clamp(30px,min(9.2vw,5.4dvh),54px);}
+  :root[data-appearance=mist] .print-art {background-size:auto 100%; background-position:87% center; mask-image:linear-gradient(#000 84%,transparent);}
+  :root[data-appearance=mist] .welcome h2 {writing-mode:horizontal-tb; line-height:1.34;}
+  :root[data-appearance=mist] .welcome h2 span {text-indent:0;}
+  [data-appearance=mist] .welcome h2::after {left:auto;right:-1em;top:-.35em;bottom:auto;}
+}
+@media(max-width:760px) and (min-height:501px) and (max-height:720px), (max-width:529px) and (max-height:720px) {
+  :root:not([data-appearance=night]) .welcome-copy {padding-block:9px 20px;}
+  :root:not([data-appearance=night]) .welcome h2 {margin:10px 0;}
+  :root:not([data-appearance=night]) .welcome-actions {margin:16px 0 13px;}
+  :root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {padding:9px 14px;min-height:43px;}
+  :root[data-appearance=folio] .welcome-copy {padding-block:64px 42px;}
+  :root[data-appearance=atelier] .welcome {--art-width:min(61vw,23dvh,76cqh - 20px);}
+}
+@media (max-width:529px), (max-width:760px) and (min-height:501px), (max-aspect-ratio:9/10) {
+  @container desk (max-height:470px) {
+    :root:not([data-appearance=night]) .welcome-copy {padding-block:4px 13px;}
+    :root:not([data-appearance=night]) .welcome-actions {margin:13px 0 9px;}
+    :root:not([data-appearance=night]) .welcome h2 {margin:8px 0;}
+    :root[data-appearance=folio] .welcome-copy {padding-block:60px 25px;}
+  }
+  @container desk (max-height:394px) {
+    :root:not([data-appearance=night]) .welcome-formats {display:none;}
+    :root[data-appearance=folio] .welcome-copy {padding-block:44px 20px;}
+  }
+  @container desk (max-height:364px) {
+    :root:not([data-appearance=night]) .welcome-copy>p {display:none;}
+  }
+  @container plate (min-aspect-ratio:19/10) {
+    :root[data-appearance=mist] .print-art {
+      background-position:center;
+      mask-image:linear-gradient(#000 78%,transparent),
+        linear-gradient(90deg,transparent calc(50% - 100cqh),black 50% calc(50% + 65cqh),transparent calc(50% + 100cqh));
+      mask-composite:intersect;
+    }
+  }
+}
+@media(min-width:530px) and (max-height:500px) {
+  :root:not([data-appearance=night]) .welcome {--inset:5vw;--title-size:min(5.6vw,9.2dvh);--axis:73%;}
+  :root:not([data-appearance=night]) .welcome-copy {padding:10px 0;}
+  :root:not([data-appearance=night]) .welcome-copy>p {border:0;font-size:12px;padding:0;letter-spacing:0;}
+  :root:not([data-appearance=night]) .welcome h2 {line-height:1.16;margin:8px 0;}
+  :root:not([data-appearance=night]) .welcome-formats {font-size:10px;gap:6px;}
+  :root:not([data-appearance=night]) .welcome-actions {margin:12px 0 6px;gap:8px;}
+  :root:not([data-appearance=night]) .welcome-actions :is(#open-button,#example-button) {min-height:38px;padding:7px 10px;font-size:13px;gap:7px;}
+  :root:not([data-appearance=night]) .welcome-shortcut {font-size:10px;gap:4px;}
+  :root[data-appearance=folio] .welcome-copy {padding-top:22px;}
+  :root[data-appearance=folio] .print-detail {height:6dvh;width:18px;}
+  :root[data-appearance=mist] .welcome-copy {width:42vw;}
+  :root[data-appearance=mist] .welcome h2::after {display:none;}
+  :root[data-appearance=cut] .welcome-formats {padding-block:3px;}
+}
+/* Save the supporting copy until space is really scarce. Keep both actions. */
+@container desk (min-width:530px) and (max-height:332px) {
+  :root:not([data-appearance=night]) .welcome-copy {padding-block:4px;}
+  :root[data-appearance=folio] .print-detail {display:none;}
+  :root:not([data-appearance=night]) .welcome-actions {margin-block:8px 5px;}
+  :root:not([data-appearance=night]) .welcome h2 {margin-block:5px;}
+  :root[data-appearance=proof] .plate-id {display:none;}
+}
+@container desk (min-width:530px) and (max-height:273px) {
+  :root:not([data-appearance=night]) .welcome {--title-size:26px;}
+  :root:not([data-appearance=night]) .welcome-copy {padding-block:6px;}
+  :root:not([data-appearance=night]) .welcome-copy :is(.welcome-formats,p) {display:none;}
+  :root[data-appearance=folio] .print-detail {display:none;}
+}
+@media(forced-colors:active) {
+  :root:not([data-appearance=night]) .edition-view, :root:not([data-appearance=night]) .brand-mark {display:none;}
+  :root:not([data-appearance=night]) .welcome {grid-template-rows:1fr auto;}
+  :root:not([data-appearance=night]) .welcome-copy {grid-area:1/1;}
+  :root:not([data-appearance=night]) .welcome-footer {grid-row:2;}
+  :root:not([data-appearance=night]) .welcome-actions button {border:1px solid ButtonText;}
+}

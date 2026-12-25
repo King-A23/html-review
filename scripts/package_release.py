@@ -14,9 +14,9 @@ FILES = (
     "docs/preview.png", "docs/agent-feedback.png", "docs/REFERENCE.md",
     "docs/docx-preview.png", "docs/pdf-preview.png", "docs/RELEASE_PROCESS.md", "docs/RELEASE_VALIDATION.md",
     "docs/media/demo.gif", "docs/media/demo.mp4", "docs/media/social-preview.png", "docs/media/README.md",
-    "docs/media/documents-demo.mp4", "docs/media/documents-demo.gif",
+    "docs/media/documents-demo.mp4", "docs/media/documents-demo.gif", "docs/media/themes-v0.5.0.png",
     "docs/media/licenses/HyperFrames-SFX-CREDITS.md", "docs/media/licenses/OFL-NotoSansSC.txt", "docs/media/licenses/OFL-JetBrainsMono.txt",
-    "src/art/atelier-print.webp", "src/night.frag",
+    "src/night.frag", "scripts/edition-posters.mjs",
     "scripts/inspect_review.py", "scripts/update_review.py",
     "scripts/build.mjs", "scripts/pptx-bundle.mjs", "scripts/package_release.py", "scripts/capture_docs.mjs", "scripts/build_site.mjs",
     "package.json", "package-lock.json", "bin/html-review.mjs", ".gitattributes",
@@ -40,7 +40,7 @@ def package(output):
                     for p in (ROOT / folder).iterdir()
                     if p.is_file() and p.suffix in (".mjs", ".cjs", ".js", ".css", ".html", ".svg", ".py", ".ps1"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/art").glob("*.svg"))
-    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/art").glob("night-*.webp"))
+    paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/art").glob("*.webp"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts/night").iterdir()
                     if p.is_file() and p.suffix in (".mjs", ".frag"))
     paths += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "desktop").iterdir()

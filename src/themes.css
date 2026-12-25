@@ -1,81 +1,193 @@
-:root[data-appearance=cut], [data-sample=cut] {
-  --paper: #fff8e8; --surface: #fffef8; --soft: #f4e9d0; --reading-ground: #e7dfcf;
-  --ink-strong: #212338; --ink-soft: #645b53; --paper-line: #c7bba1; --control-line: #93866a;
-  --accent: #264ac4; --accent-dark: #193492; --selection: #ffe69e; --shell-tint: #ffc445;
-  --corner: 3px; --cover-art: linear-gradient(155deg,#fffaf0,#f9edcf); --mast: url("{{ART:cut}}");
+/* Settings swatches are actual cover prints. All seven choices keep their
+   native radio behaviour, including arrow-key navigation and forced colors. */
+.appearance-setting {
+  --choice-color:var(--ink); --choice-ring:var(--accent); --choice-gap:var(--paper);
+  min-width:0; margin:0 0 24px; padding:0 0 24px; border:0; border-bottom:1px solid var(--line);
 }
-:root[data-appearance=mist], [data-sample=mist] {
-  --paper: #f4f7f2; --surface: #fcfdf9; --soft: #e3ede7; --reading-ground: #d9e3df;
-  --ink-strong: #183d40; --ink-soft: #486263; --paper-line: #bdcfcb; --control-line: #70918d;
-  --accent: #9e362b; --accent-dark: #732721; --selection: #f6e9e2; --shell-tint: #a4cfcb;
-  --corner: 5px; --cover-art: linear-gradient(160deg,#fbfbf3 16%,#e2efea 68%,#cddee1); --mast: url("{{ART:mist}}");
+.appearance-setting legend {float:left; width:100%; margin:0 0 15px; font-size:15px; font-weight:600; color:var(--ink);}
+.appearance-choices {clear:both; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px 16px;}
+.appearance-choice {min-width:0; cursor:pointer;}
+.appearance-choice .appearance-caption {
+  display:flex; align-items:center; gap:7px; min-height:29px; margin-top:5px; font-size:13px; color:var(--choice-color);
 }
-:root[data-appearance=folio], [data-sample=folio] {--mast: url("{{ART:folio}}");}
-:root[data-appearance=atelier], [data-sample=atelier] {--mast: url("{{ART:atelier}}");}
-:root[data-appearance=proof], [data-sample=proof] {--mast: url("{{ART:proof}}"); --corner: 1px;}
-:root[data-appearance=swiss], [data-sample=swiss] {--corner: 2px;}
-[data-sample=swiss] {--mast: none; --reading-ground: #e6e5de; --paper-line: #ccccca; --control-line: #91918c;}
-[data-appearance=cut] .welcome {background: url("{{ART:poster}}") right center / 48vw auto no-repeat,var(--cover-art);}
-[data-appearance=cut] .welcome h2 {font-weight: 900; color: var(--accent);}
-[data-appearance=cut] .welcome-formats {background: #ffd34c; color: var(--ink); transform: rotate(-3deg); padding: 9px 15px;}
-[data-appearance=cut] .welcome-formats::before {display: none;}
-[data-appearance=cut] :is(#open-button,#save-button,#stage-action button):enabled {box-shadow: 3px 3px var(--ink);}
-[data-appearance=mist] .welcome {background: url("{{ART:hills}}") right bottom / 100% 100% no-repeat,var(--cover-art);}
-[data-appearance=mist] :is(.welcome h2, .section-heading h2, .dialog-heading h2, .settings-page>h2, .welcome-formats) {font-family: var(--display-serif); font-weight: 500; line-height: 1.45; letter-spacing: .035em;}
-[data-appearance=mist] .welcome h2 {font-size: clamp(40px,4.9vw,76px);}
-[data-appearance=mist] .welcome-formats::before, [data-appearance=mist] #editor-title::before {content: ''; display: inline-block; width: .65em; height: 1em; border: 2px double var(--accent); background: var(--accent); box-shadow: inset 0 0 0 1px var(--paper); border-radius: 2px; vertical-align: middle; margin-right: .4em;}
-[data-appearance=mist] .welcome-footer {background: color-mix(in srgb,var(--paper) 88%,transparent);}
-@media(max-width:760px) {
-  :root[data-appearance=cut] .welcome {background-position: right -3vw top -4vw,center,center; background-size: min(58vw,39vh) auto,cover,cover;}
-  [data-appearance=mist] .welcome {background-size: auto 38%,cover;}
-  [data-appearance=mist] .welcome h2 {font-size: clamp(31px,7.5vw,46px);}
-}
-@media(max-height:610px) and (max-width:760px) {
-  :root[data-appearance=cut] .welcome {background-size: min(34vw,23vh) auto,cover,cover;}
-}
-
-/* An actual miniature of the workspace in each palette. */
+.appearance-caption input {margin:0; width:15px; height:15px; accent-color:var(--choice-ring);}
 .appearance-specimen {
-  display: grid; position: relative; grid-template-columns: 60% 40%; height: 65px; padding: 10px 0 0;
-  background: linear-gradient(var(--paper) 9px,var(--paper-line) 9px 10px,var(--reading-ground) 10px);
-  border: 1px solid var(--control-line); overflow: hidden; border-radius: 6px;
+  display:block; position:relative; height:clamp(64px,7vw,94px); overflow:hidden;
+  border-radius:7px; background:var(--cover-base); isolation:isolate;
+  box-shadow:0 2px 5px #04081613,0 0 0 1px #1416131c;
 }
-.appearance-specimen::before {content: ""; position: absolute; top: 3px; left: 5px; width: 17%; height: 3px; background: var(--ink-strong);}
-.appearance-specimen::after {content: ""; position: absolute; top: 3px; right: 4px; width: 11%; height: 4px; background: var(--accent);}
-.sample-page {background: #fff; margin: 5px; padding: 14px 13% 4px; position: relative;}
-.sample-page::before {content: ""; position: absolute; width: 40%; top: 6px; height: 4px; background: #35383e;}
-.sample-page::after {content: ""; display: block; height: 100%; background: repeating-linear-gradient(#cccdd1 0 2px,transparent 2px 5px);}
-.sample-notes {background: var(--paper) var(--mast,none) center top / 100% 25% no-repeat; border-left: 1px solid var(--paper-line); padding: 15px 12% 4px;}
-.sample-notes::after {content: ""; display: block; height: 100%; background: linear-gradient(90deg,var(--accent) 10%,transparent 10% 20%,var(--control-line) 20%); mask: repeating-linear-gradient(#000 0 18%, transparent 18% 35%);}
-.appearance-choice .appearance-caption {color: var(--ink);}
-.appearance-choice input {accent-color: var(--ink);}
-.appearance-choice:has(input:checked) .appearance-specimen {box-shadow: 0 0 0 2px var(--ink); border-color: var(--paper);}
-@media(max-width:520px) {.appearance-specimen {height: 50px;}}
-
-/* In-document signatures stay out of the document itself. */
-[data-appearance=folio] .workspace .editor-section>.section-heading {background-size: auto 100%; background-position: 65% top; border-bottom: 3px double var(--paper-line);}
-[data-appearance=folio] .section-heading h2 {font-family: var(--display-serif); font-weight: 650; letter-spacing: .045em;}
-[data-appearance=folio] .annotation-number {font-style: italic;}
-:is([data-appearance=folio],[data-appearance=mist]) .annotation-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; margin-bottom: 0; background: none; box-shadow: none;}
-:is([data-appearance=folio],[data-appearance=mist]) .annotation-card:is(.active,.is-current,:hover) {background:var(--surface); box-shadow: inset 2px 0 var(--accent);}
-[data-appearance=mist] .annotation-number {writing-mode: vertical-rl; letter-spacing: .16em; text-orientation: upright; font: 14px var(--display-serif);}
-[data-appearance=mist] .annotation-quote {border: 0; background: none; padding-left: 0;}
-[data-appearance=atelier] .editor-section>.section-heading h2, [data-appearance=atelier] .editor-section[data-state] #editor-title {color: #fffcec;}
-[data-appearance=atelier] .annotation-card {border-radius: 2px; border-width: 0 0 1px; border-color: #ac7551; box-shadow: 0 2px 0 #17372e10;}
-[data-appearance=atelier] .annotation-quote {border-left: 2px solid #b46938; font-family: var(--display-serif);}
-[data-appearance=cut] #editor-title {background: var(--paper); font-weight: 850; padding: 4px 6px; transform: rotate(-2deg);}
-[data-appearance=cut] .annotation-card {border: 1px solid var(--ink); border-radius: 2px; box-shadow: 2px 2px var(--ink); margin: 1px 4px 9px 0;}
-[data-appearance=cut] .annotation-card:is(.active,.is-current) {background: var(--selection); box-shadow: 3px 3px var(--accent);}
-[data-appearance=cut] .annotation-number {transform: rotate(-6deg); background: #ffd34c; padding: 0 3px; left: 7px; color: var(--ink);}
-:is([data-appearance=proof],[data-appearance=swiss]) :is(.mode-tabs,.mode-indicator,.annotation-intents,.annotation-intents button,.annotation-card,.annotation-search) {border-radius: var(--corner);}
-[data-appearance=swiss] .annotation-card {border-width: 1px 0 0; padding-left: 44px; box-shadow: none; margin: 0;}
-[data-appearance=swiss] .annotation-number {font-size: 19px; left: 7px; top: 11px; letter-spacing: -.05em;}
-[data-appearance=swiss] #editor-title {font-size: 18px; font-weight: 750;}
-[data-appearance=swiss] #editor-title::before {content: ""; display: inline-block; background: var(--accent); width: 21px; height: 4px; margin: 0 9px 4px 0;}
-[data-appearance=proof] .workspace .preview-stage {background-image: linear-gradient(#2649a811 1px,transparent 1px),linear-gradient(90deg,#2649a811 1px,transparent 1px); background-size: 15px 15px;}
-[data-appearance=proof] .annotation-card:is(.active,.is-current)::after {content:""; position:absolute; inset:-1px; pointer-events:none; background: linear-gradient(var(--accent),var(--accent)) left top / 12px 2px,linear-gradient(var(--accent),var(--accent)) left top / 2px 12px,linear-gradient(var(--accent),var(--accent)) right bottom / 2px 12px,linear-gradient(var(--accent),var(--accent)) right bottom / 12px 2px; background-repeat:no-repeat;}
-.workflow-steps li[data-complete=true], .workflow-steps li[data-complete=true]::before {color:var(--accent);}
+.appearance-specimen::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px #1e25221f,inset 0 1px 1px #ffffff49;
+}
+.appearance-choice:has(input:checked) .appearance-specimen {
+  box-shadow:0 0 0 2px var(--choice-gap),0 0 0 4px var(--choice-ring),0 6px 15px -3px #12151620;
+}
+.appearance-choice:has(input:checked) .appearance-caption {font-weight:650;}
+.appearance-choice:has(input:focus-visible) {outline:2px solid var(--choice-color);outline-offset:6px;border-radius:6px;}
+.sample-page {position:absolute; inset:0; background:var(--print) center / contain no-repeat;}
+:is([data-sample=swiss],[data-sample=proof]) .sample-page {background-image:var(--mini);}
+.sample-notes {display:none;}
+[data-sample=night] .appearance-specimen {background:var(--stars) center/cover,#0c1426;}
+[data-sample=night] .sample-page {background-image:var(--planet);background-size:auto 121%;}
+[data-sample=folio] .sample-page {background-size:cover;}
+[data-sample=folio] .sample-notes {
+  display:block; position:absolute; top:0; left:45%; width:10%; height:40%;
+  background:linear-gradient(90deg,#77213b,#a14250 35%,#702037); clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);
+}
+[data-sample=atelier] .sample-page {background-size:100% auto;background-position:50% 34%;}
+[data-sample=proof] .appearance-specimen {background-image:linear-gradient(#a0deff22 1px,transparent 1px),linear-gradient(90deg,#a0deff22 1px,transparent 1px);background-size:12px 12px;}
+[data-sample=mist] .sample-page {background-size:cover;background-position:85% center;}
+[data-sample=cut] .sample-page {background-size:auto 112%;background-position:50% 25%;}
+@media(prefers-reduced-motion:no-preference) {
+  .sample-page {transition:scale .55s var(--settle);}
+  .appearance-choice:is(:hover,:focus-within) .sample-page {scale:1.065;}
+}
+@media(max-width:760px) {.appearance-choices {gap:8px 12px;}}
 @media(max-width:520px) {
-  .app-header .local-badge {display:none;}
-  :root[data-appearance=cut] .welcome {background-size:min(48vw,25dvh) auto,cover,cover;}
+  .appearance-choices {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .appearance-specimen {height:clamp(48px,9.8dvh,78px);}
+}
+@media(forced-colors:active) {
+  .appearance-specimen {display:none;}
+  .appearance-choice:has(input:checked) {outline:1px solid Highlight;}
+}
+
+/* The book cover can be dark even when its reading surfaces are light. Only
+   home chrome borrows the cover colors. No global inversion of the document. */
+:root:not([data-appearance=night]) {
+  --trim:clamp(24px,3.8vw,86px);
+  --action-shadow:var(--action-rim),0 2px 3px var(--shade),0 5px 13px -5px var(--aura);
+  --panel-shadow:var(--edge-light),0 1px 3px var(--shade),0 15px 42px -14px color-mix(in srgb,var(--ink) 33%,transparent);
+  --press-shadow:0 1px 0 #fff9,0 2px 5px var(--shade),0 16px 38px -15px color-mix(in srgb,var(--ink) 28%,transparent);
+  --lining:linear-gradient(112deg,var(--surface),var(--paper) 48%,color-mix(in srgb,var(--shell-tint) 19%,var(--paper)));
+  --hairline:color-mix(in srgb,var(--line) 78%,var(--control-line));
+}
+:root:not([data-appearance=night]):not(:has(.has-document)) {--header-height:68px;}
+:root:not([data-appearance=night]) :is(.app-header:has(~.workspace:not(.has-document)),.welcome) {
+  --ink:var(--jacket-ink,var(--ink-strong)); --muted:var(--jacket-muted,var(--ink-soft));
+  --jacket-line:color-mix(in srgb,var(--ink) 15%,transparent);
+  --jacket-glass:color-mix(in srgb,var(--jacket,var(--surface)) 80%,transparent);
+  --jacket-hover:var(--jacket-soft,var(--surface)); --key-ink:var(--jacket-accent,var(--accent));
+  color:var(--ink);
+}
+:root:not([data-appearance=night]) .app-header {
+  background:var(--grain),var(--lining); background-color:var(--paper);
+  border-color:var(--line); box-shadow:var(--edge-light),0 1px 6px var(--shade);
+}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)),
+:root:not([data-appearance=night]) .welcome-footer {
+  background:var(--grain),linear-gradient(105deg,#ffffff04,#02070b03),var(--jacket,var(--paper));
+  border-color:var(--jacket-line); padding-inline:var(--trim); box-shadow:inset 0 1px 0 #ffffff10;
+}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)) {
+  flex-flow:row nowrap; align-content:center; gap:8px;
+}
+:root:not([data-appearance=night]) .brand {gap:11px;}
+:root:not([data-appearance=night]) .brand strong {font:670 20px/1.2 var(--type-ui);letter-spacing:-.025em;}
+:root:not([data-appearance=night]) :is(.brand-mark,.app-symbol) {
+  display:block; position:relative; flex:none; width:27px; height:29px;
+  border-radius:min(var(--corner),5px); background:var(--press); color:#fff;
+  box-shadow:inset 1px 1px 0 #ffffff42,inset 0 -1px 1px #0003,0 2px 3px #05122624;
+}
+:root:not([data-appearance=night]) .brand-mark::before {
+  content:""; position:absolute; inset:27% 21%; color:inherit;
+  background:linear-gradient(currentColor,currentColor) left top / 100% 2px,
+    linear-gradient(currentColor,currentColor) left center / 76% 2px, linear-gradient(currentColor,currentColor) left bottom / 52% 2px;
+  background-repeat:no-repeat;
+}
+:root:not([data-appearance=night]) #backup-menu .app-symbol {width:25px;height:25px;}
+:root:not([data-appearance=night]) .local-badge {gap:9px; margin-right:16px; color:var(--muted);letter-spacing:.03em;}
+:root:not([data-appearance=night]) .local-badge>span {
+  background:var(--key-ink); box-shadow:0 0 0 3px color-mix(in srgb,var(--key-ink) 13%,transparent),inset 0 1px 1px #fff4;
+}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)) :is(#workspaces-button,#settings-button),
+:root:not([data-appearance=night]) .welcome-actions #example-button {
+  background:linear-gradient(150deg,#ffffff0d,#ffffff05),var(--jacket-glass);
+  color:var(--ink); border:1px solid var(--jacket-line); border-radius:var(--corner);
+  box-shadow:inset 0 1px 0 #ffffff1f,0 2px 4px #0b0e1309;
+}
+:root:not([data-appearance=night]) #welcome-files #workspaces-button {gap:8px; padding-inline:12px; font-weight:550;}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)) #settings-button {height:36px; width:36px; margin-left:4px;}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)) :is(#workspaces-button,#settings-button,.online-bar a):is(:hover,:focus-visible),
+:root:not([data-appearance=night]) .welcome-actions #example-button:enabled:hover,
+:root:not([data-appearance=night]) .welcome-footer .folder-button:enabled:hover {
+  color:var(--ink); background:var(--jacket-hover); border-color:color-mix(in srgb,var(--ink) 35%,transparent); box-shadow:0 3px 9px #09152611;
+}
+:root:not([data-appearance=night]) :is(.welcome,.app-header:has(~.workspace:not(.has-document))) :focus-visible {outline-color:var(--key-ink);}
+:root:not([data-appearance=night]) .welcome-footer {
+  grid-area:2 / 1; position:relative; z-index:2; min-height:56px; padding-block:8px; color:var(--muted);
+}
+:root:not([data-appearance=night]) .welcome-privacy .icon {color:var(--key-ink);}
+:root:not([data-appearance=night]) .welcome-footer .folder-button {color:var(--ink); border-radius:var(--corner);font-weight:550;}
+
+/* Buttons use the same optical stack in the editor, recovery strip and menus.
+   Keep a contrasting solid fill under the print, even with gradients off. */
+:root:not([data-appearance=night]) :is(.welcome-actions #open-button,#stage-action>button,button.primary,#backup-menu .download-button):enabled {
+  background-color:var(--accent); background-image:var(--press); color:var(--on-accent); border:1px solid #14121118;
+  border-radius:var(--corner); box-shadow:var(--action-shadow); font-weight:600;
+}
+:root:not([data-appearance=night]) :is(.welcome-actions #open-button,#stage-action>button,button.primary,#backup-menu .download-button):enabled:is(:hover,:focus-visible) {
+  background-color:var(--accent-dark);background-image:linear-gradient(142deg,var(--accent),var(--accent-dark));
+  color:var(--on-accent);box-shadow:var(--action-rim),0 5px 16px -3px var(--aura),0 2px 3px var(--shade);
+}
+:root:not([data-appearance=night]) :is(.welcome-actions button,#stage-action>button,button.primary,#backup-menu .download-button):enabled::after {opacity:.28;}
+:root:is([data-appearance=proof],[data-appearance=atelier]) :is(#welcome .welcome-actions #open-button,.workspace:not(.has-document) #recovery-banner #recover-session):enabled {
+  color:var(--jacket-text); border-color:transparent; background-color:var(--jacket-accent);
+  background-image:var(--jacket-action); box-shadow:inset 0 1px 1px #fffe,0 3px 7px #0002,0 10px 24px -10px #010e236b;
+}
+:root:is([data-appearance=proof],[data-appearance=atelier]) :is(#welcome .welcome-actions #open-button,.workspace:not(.has-document) #recovery-banner #recover-session):enabled:is(:hover,:focus-visible) {
+  box-shadow:inset 0 1px 1px #fffe,0 8px 22px -6px #030d1b7d,0 0 0 2px #ffffff30;
+}
+:root:is([data-appearance=proof],[data-appearance=atelier]) #welcome #open-button:enabled::after {opacity:1;}
+:root:not([data-appearance=night]) .workspace:not(.has-document) #recovery-banner {
+  margin:12px var(--trim);padding:9px 14px; border-radius:max(6px,var(--corner));box-shadow:var(--lifted);
+}
+:root:not([data-appearance=night]) .recovery-banner {background:var(--grain),var(--lining);border-color:var(--line);}
+:root:not([data-appearance=night]) .recovery-banner .recovery-icon .icon {color:var(--accent);}
+:root:not([data-appearance=night]) #welcome-files .icon {color:var(--key-ink);}
+:root:not([data-appearance=night]) .app-header:has(~.workspace:not(.has-document)) .online-bar {border-color:var(--jacket-line);}
+/* A local recovery message belongs to the cover until the document opens.
+   The adjacent file name and the command each keep their own contrast. */
+:root:is([data-appearance=proof],[data-appearance=atelier]) .workspace:not(.has-document) .preview-section {
+  background:var(--grain),var(--jacket);
+}
+:root:is([data-appearance=proof],[data-appearance=atelier]) .workspace:not(.has-document) #recovery-banner {
+  --ink:var(--jacket-ink); --muted:var(--jacket-muted);
+  background:var(--grain),linear-gradient(110deg,var(--jacket-soft),color-mix(in srgb,var(--jacket) 91%,white));
+  border-color:#ffffff29; color:var(--ink);box-shadow:inset 0 1px 0 #ffffff0f,0 3px 7px #0001;
+}
+:root:is([data-appearance=proof],[data-appearance=atelier]) .workspace:not(.has-document) #recovery-banner button:focus-visible {
+  outline-color:var(--jacket-accent);
+}
+:root:is([data-appearance=proof],[data-appearance=atelier]) .workspace:not(.has-document) #recovery-banner .recovery-icon .icon {color:var(--jacket-accent);}
+:root:is([data-appearance=proof],[data-appearance=atelier]) .workspace:not(.has-document) #discard-session:is(:hover,:focus-visible) {
+  color:var(--jacket-ink);background:#ffffff14;
+}
+@media(max-width:760px) {
+  :root:not([data-appearance=night]):not(:has(.has-document)) {--header-height:56px;--trim:16px;}
+  :root:not([data-appearance=night]) .brand {gap:7px;}
+  :root:not([data-appearance=night]) .brand strong {font-size:17px;}
+  :root:not([data-appearance=night]) .brand .brand-mark {width:23px; height:24px;}
+  :root:not([data-appearance=night]) .app-header .local-badge, :root:not([data-appearance=night]) #backup-menu .app-symbol {display:none;}
+  :root:not([data-appearance=night]) #welcome-files #workspaces-button {font-size:12px;gap:6px;padding-inline:8px;}
+  :root:not([data-appearance=night]) .welcome-footer {grid-row:3; min-height:48px; padding-block:5px max(5px,env(safe-area-inset-bottom));}
+  :root:not([data-appearance=night]) .workspace:not(.has-document) #recovery-banner {margin:5px 10px;padding:6px 10px;gap:5px;}
+}
+@media(max-width:420px) {
+  :root:not([data-appearance=night]) .app-header:has(.online-bar) .brand .brand-mark {display:none;}
+  :root:not([data-appearance=night]) .app-header:has(.online-bar) #welcome-files .icon {display:none;}
+  :root:not([data-appearance=night]) .app-header:has(.online-bar) {padding-inline:8px;gap:2px;}
+}
+@media(max-width:350px) {
+  :root:not([data-appearance=night]) .app-header:has(.online-bar) .brand strong {font-size:14px;}
+  :root:not([data-appearance=night]) .app-header:has(.online-bar) #welcome-files #workspaces-button {padding-inline:4px;}
+}
+@media(min-width:480px) and (max-width:760px) {
+  :root:not([data-appearance=night]) #recovery-banner #recovery-description {flex:1 1 0;row-gap:0;}
+  :root:not([data-appearance=night]) #recovery-description bdi {font-size:12px;}
+}
+@media(min-width:530px) and (max-height:500px) {
+  :root:not([data-appearance=night]):not(:has(.has-document)) {--header-height:56px;}
+  :root:not([data-appearance=night]) .welcome-footer {padding-block:1px max(1px,env(safe-area-inset-bottom));min-height:40px;}
+  :root:not([data-appearance=night]) .workspace:not(.has-document) #recovery-banner {margin-block:3px;padding-block:4px;}
 }
