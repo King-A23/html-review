@@ -8,7 +8,7 @@ Open HTML, Word (DOCX), PowerPoint (PPTX) or PDF and leave feedback on text, ima
 
 Download the file and open it in your browser. No installation, account, server or AI configuration is required. **The interface is currently in Chinese.** Modern desktop browsers on Windows, macOS and Linux are the target; Chrome or Edge is recommended.
 
-**v0.4.0** adds a single-row review toolbar, a collapsible editor for consecutive comments and seven visual themes, including Night. [Release notes](docs/releases/v0.4.0.md)
+**v0.5.0** redesigns the six themes alongside Night, from their opening artwork to the annotation sidebar. Documents keep their original colors. [Compare the themes](docs/media/themes-v0.5.0.png) · [Release notes](docs/releases/v0.5.0.md)
 
 ![Review Word and PDF documents, save feedback and hand off the original files](docs/media/documents-demo.gif)
 
@@ -38,7 +38,7 @@ After opening a document, click its name for file commands, including **保存�
 
 For whole-document comments, press `Ctrl+Enter` or `⌘+Enter` to save and keep typing. **收起** beside the editor title collapses only the editor and keeps the draft and selection. The toolbar sidebar button hides the entire panel.
 
-New workspaces default to **夜航** (Night Flight). Choose any of seven themes under **设置 → 工作区 → 界面风格**. Saved theme and editor collapse preferences stay on your device. The welcome scene responds to the pointer and switches to a still image if you enable reduced motion. Opening a document stops the renderer and preserves the document’s original colors.
+New workspaces default to **夜航** (Night Flight). Choose any of seven themes under **设置 → 工作区 → 界面风格**. Saved theme and editor collapse preferences stay on your device. Preview each cover in Settings. The ringed planet, folded paper and trefoil knot respond to pointer movement, with still images available when WebGL is unavailable or reduced motion is on. Opening a document stops the renderer and preserves the document’s original colors.
 
 ## Save and hand off
 
@@ -74,9 +74,9 @@ Try the [DOCX](examples/documents/review.docx), [PDF](examples/documents/review.
 
 HTML examples: [standalone page](examples/demo.html) · [existing pages](examples/pages.html) · [local resources](examples/with-assets/index.html) · [editable review copy](examples/demo.review.html)
 
-The Apple Silicon DMG supports opening from Finder, native save dialogs, and workspace recovery. The macOS installer has no Developer ID signature or Apple notarization. [v0.4.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.4.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
+The Apple Silicon DMG supports opening from Finder, native save dialogs, and workspace recovery. The macOS installer has no Developer ID signature or Apple notarization. [v0.5.0 release downloads](https://github.com/King-A23/html-review/releases/tag/v0.5.0) · [macOS setup](docs/MACOS.md) · [Publication and rollback process](docs/RELEASE_PROCESS.md)
 
-The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.4.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.4.0) · [Windows setup and build instructions](docs/WINDOWS.md)
+The Windows x64 installer supports File Explorer’s Open with menu, multi-window review and workspace recovery. It is unsigned and may trigger SmartScreen. The release notes include its SHA-256 digest. [v0.5.0 downloads](https://github.com/King-A23/html-review/releases/tag/v0.5.0) · [Windows setup and build instructions](docs/WINDOWS.md)
 
 ## Development and feedback
 

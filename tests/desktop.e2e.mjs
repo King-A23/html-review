@@ -57,6 +57,7 @@ try {
   await field.fill('"' + named + '"');
   await field.press('Enter');
   await page.waitForFunction(name => document.querySelector('#status').textContent.includes('已打开 ' + name), path.basename(named));
+  await page.frameLocator('#preview-frame').getByText('Native document', {exact:true}).waitFor();
   await fs.writeFile(named, '<h1>Path reload</h1>');
   await page.locator('#reload-preview').click();
   await page.frameLocator('#preview-frame').getByText('Path reload', {exact:true}).waitFor();
@@ -114,7 +115,7 @@ try {
     return next;
   };
   const docx = await systemOpen(path.join(root, 'examples/documents/review.docx'));
-  await docx.waitForFunction(() => document.querySelector('#status').textContent.includes('已打开 review.docx'), null, {timeout: 30000});
+  await docx.locator('#status').filter({hasText:'已打开 review.docx'}).waitFor({state:'attached', timeout:30000});
   await docx.frameLocator('#preview-frame').locator('body').waitFor();
   const pdf = await systemOpen(path.join(root, 'examples/documents/review.pdf'));
   await pdf.waitForFunction(() => document.querySelector('#pdf-preview canvas') !== null, null, {timeout: 30000});

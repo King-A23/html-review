@@ -1,5 +1,7 @@
 # HTML Review · 演示与分享素材
 
+[六套主题总览](themes-v0.5.0.png) 汇集 v0.5.0 六套新版欢迎页的浏览器截图。瑞士和蓝印的主视觉由 WebGL 2 绘制，书页、图录、剪纸和山岚使用 ImageGen 生成的插画。图片和静态封面都随应用离线提供。
+
 - [15 秒真实操作演示](https://king-a23.github.io/html-review/media/demo.mp4)：1920×1080，30 fps，静音，0.97 MB。
 - [完整宣传片](https://king-a23.github.io/html-review/media/launch.mp4)：1920×1080，30 fps，62.83 秒，5.11 MB，保留原 MiniMax Gentleman 配音。
 - `demo.gif`：同一演示，960×540，8 fps，循环播放，1.83 MB，适合 README。

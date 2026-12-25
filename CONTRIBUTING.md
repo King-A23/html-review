@@ -17,6 +17,8 @@ npm test
 
 界面与逻辑源文件在 `src/`，`index.html` 是生成的独立应用。修改源文件后运行 `npm run build`，一并提交生成结果。不要只修改生成文件。
 
+改动瑞士或蓝印的几何或光照时，先运行 `npm run art:editions`，用同一份着色器生成离线封面和小尺寸预览图，再运行 `npm run build`。常规构建直接读取 `src/art/` 中的 WebP。运行 `npm run test:editions` 可检查六套主题在恢复提示、窄屏、减少动态效果和失去 WebGL 上下文时的行为。
+
 DOCX / PDF 发布前必跑 `npm run test:documents`，集中执行 17 套文档检查；PDF 视觉测试另需 Poppler 和中文字体。浏览器可通过 `BROWSER_PATH` 指定，reading-tools 套件也支持 `BROWSER_CHANNEL`。完整依赖见[开发参考](docs/REFERENCE.md#开发与测试)。
 
 按改动范围运行相关浏览器检查：`test:e2e`、`test:bridge`、`test:session`、`test:usability`、`test:ui`、`test:motion`、`test:reload`、`test:results`。完整命令见 [README](README.md)。CI 配置包含 Windows / Linux 与浏览器检查，并构建下载包；是否通过须查对应提交的实际运行，不能由配置推断。本次发布准备未进行 Windows 实体机或实体手机测试。

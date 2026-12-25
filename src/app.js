@@ -23,7 +23,6 @@
   const composerKey = 'html-review.composer-collapsed';
   const mobileLayout = matchMedia('(max-width:760px)');
   let composerCollapsed = false;
-  try { composerCollapsed = localStorage.getItem(composerKey) === 'true'; } catch (_) {}
   const labels = {text: '文字', element: '元素', region: '区域', page: '单页'};
   const wholeTarget = target => target.scope === 'whole-document' || (!target.pdf && !target.pptx && target.kind === 'page' && !target.selector);
   const targetLabel = target => target.kind === 'page' && wholeTarget(target) ? '整体' : labels[target.kind];
@@ -281,6 +280,16 @@
     button.title = button.getAttribute('aria-label');
     document.querySelector('.editor-section').dataset.collapsed = String(!open);
     window.HRUI.disclose($('composer-content'), open, motion);
+  }
+  function restoreComposer(fallback = composerCollapsed) {
+    // A newer choice in another workspace wins. A file URL can lose its
+    // localStorage entry across reloads while the IndexedDB session survives.
+    composerCollapsed = fallback === true;
+    try {
+      const saved = localStorage.getItem(composerKey);
+      if (saved === 'true' || saved === 'false') composerCollapsed = saved === 'true';
+    } catch (_) { /* Use the local session or the in-memory choice. */ }
+    setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   }
   function updateEditor(persistDraft = true) {
     $('handoff-button').hidden = !data?.annotations.length;
@@ -936,7 +945,7 @@
     if (generation !== renderGeneration || data !== localData) return;
     installPreview(prepared);
   }
-  async function activate(nextData) {
+  async function activate(nextData, preferences = {}) {
     if (!nextData) return;
     await core.validateData(nextData);
     const prepared = await preparePreview(nextData);
@@ -958,6 +967,9 @@
     updateExportFormat();
     clearEditor();
     renderSource();
+    // The welcome page may have crossed a breakpoint before its media-query
+    // event was delivered. Apply the preference at the actual document width.
+    restoreComposer(preferences.composerCollapsed);
     setMode('browse');
     renderAnnotations();
     ++renderGeneration;
@@ -1919,7 +1931,7 @@
   }
   function sessionSnapshot() {
     return structuredClone({version: 1, data, localAccess: local.snapshot(localAccess), exampleWorkspace, guideAnnotated, workflow:{...workflow,sourceHash:data.source.sha256}, draft: {comment: $('comment-input').value, pendingTarget, editingId, baseline: draftBaseline, targetChanged: draftTargetChanged, mode, intent: draftIntent, followUp: draftFollowUp, discussionSource:draftDiscussionSource}, dirty, lastExportFormat,
-      preferences: {...layout.preferences(), width: $('preview-width').value, sidebar: $('sidebar-position').value, exportFormat: $('export-format').value}});
+      preferences: {...layout.preferences(), composerCollapsed, width: $('preview-width').value, sidebar: $('sidebar-position').value, exportFormat: $('export-format').value}});
   }
   function queueAutosave() {
     if (!data || !persistenceReady || restoringSession || autosavePaused || !$('recovery-banner').hidden) return;
@@ -1975,7 +1987,7 @@
     await validateSession(record);
     restoringSession = true;
     try {
-      await activate(structuredClone(record.data)); resetFolder();
+      await activate(structuredClone(record.data), record.preferences); resetFolder();
       localAccess = local.valid(record.localAccess);
       exampleWorkspace = Boolean(record.exampleWorkspace);
       guideAnnotated = Boolean(record.guideAnnotated);
@@ -2585,11 +2597,12 @@
     composerCollapsed = $('composer-toggle').getAttribute('aria-expanded') === 'true';
     setComposerOpen(!composerCollapsed);
     try { localStorage.setItem(composerKey,String(composerCollapsed)); } catch (_) {}
+    queueAutosave();
   });
   $('mobile-write').addEventListener('click',()=>setComposerOpen(true));
   mobileLayout.addEventListener('change', () => {
     arrangeTools();
-    setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
+    if (data) setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   });
   $('reading-return').addEventListener('click',returnToAnnotations);
   $('reading-expand').addEventListener('click',()=>window.HRUI.reflow($('reading-context'),()=>setReadingExpanded($('reading-expand').getAttribute('aria-expanded')!=='true')));
@@ -2674,7 +2687,6 @@
   layout=window.HRWorkspaceLayout.mount({workspace,sidebar:$('review-sidebar'),separator:$('sidebar-resizer'),toggles:[$('sidebar-toggle'),$('sidebar-rail-toggle')],mobileDock:$('mobile-dock'),mobileButtons:{reading:$('mobile-reading'),editor:$('mobile-write'),list:$('mobile-annotations'),close:$('mobile-panel-close')},onChange:queueAutosave});
   restoreSidebarPosition(); updateExportFormat(); resetFolder(); clearEditor(); setMode('browse'); applyWidth();
   arrangeTools();
-  setComposerOpen(mobileLayout.matches || !composerCollapsed, false);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.removeAttribute('open');
   bootPromise = initialize();
   if (window.HRDesktop) {

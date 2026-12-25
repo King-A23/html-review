@@ -59,27 +59,25 @@ const night = await build({
   entryPoints:[path.join(root,'src/night.js')], bundle:true, platform:'browser', format:'iife',
   loader:{'.frag':'text','.webp':'dataurl'}, write:false, minify:true
 });
+const editions = await build({
+  entryPoints:[path.join(root,'src/editions.js')], bundle:true, platform:'browser', format:'iife',
+  write:false, minify:true
+});
 const awaitPdfCss = await read('src/pdf-text-layer.css');
-let productCss = (await Promise.all(['product', 'annotations', 'dialogs', 'appearance', 'pptx', 'workspace', 'themes', 'materials', 'night'].map(name => read('src/' + name + '.css')))).join('\n');
+let productCss = (await Promise.all(['product', 'annotations', 'dialogs', 'appearance', 'pptx', 'workspace', 'materials', 'themes', 'editions', 'edition-review', 'night'].map(name => read('src/' + name + '.css')))).join('\n');
 // Inline the workspace illustrations so exported copies also work offline.
-for (const name of new Set(Array.from(productCss.matchAll(/{{ART:([a-z-]+)}}/g), match => match[1]))) {
-  const svg = await read('src/art/' + name + '.svg');
-  productCss = productCss.replaceAll('{{ART:' + name + '}}', 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
-}
-
 for (const name of new Set(Array.from(productCss.matchAll(/{{RASTER:([a-z-]+)}}/g), match => match[1]))) {
   const image = await readFile(path.join(root,'src/art',name + '.webp'));
   productCss = productCss.replaceAll('{{RASTER:' + name + '}}', 'data:image/webp;base64,' + image.toString('base64'));
 }
-const atelierPrint = await readFile(path.join(root, 'src/art/atelier-print.webp'));
 const appearance = await read('src/appearance.js');
 const promotion = await read('src/discussion-promotion.js');
 const output = template
   .replace('<!-- HR_APPEARANCE -->', () => script('hr-appearance', appearance))
   .replace('{{VERSION}}', () => version)
-  .replace('<!-- HR_STYLES -->', () => `<style>\n${css}\n${productCss.replace('{{ATELIER_PRINT}}', () => atelierPrint.toString('base64'))}\n${awaitPdfCss}\n</style>`)
+  .replace('<!-- HR_STYLES -->', () => `<style>\n${css}\n${productCss}\n${awaitPdfCss}\n</style>`)
   .replace('<!-- HR_EXAMPLE -->', () => `<script type="application/json" id="html-review-example">${JSON.stringify({ name: 'demo.html', base64: example.toString('base64') })}</script>`)
-  .replace('<!-- HR_SCRIPTS -->', () => [licenseBlock,'<script id="hr-docx-worker" type="text/plain">'+Buffer.from(worker.outputFiles[0].text).toString('base64')+'</script>',script('hr-core', core),script('hr-docx',docx), ...pdfBlocks, ...pptxBlocks, script('hr-handoff-library',handoffLibrary.outputFiles[0].text),script('hr-handoff',handoff), script('hr-session', session), script('hr-local-files', localFiles), script('hr-shortcuts', shortcuts), script('hr-bridge', bridge), script('hr-ui', ui), script('hr-workspace-layout', layout), script('hr-discussion-promotion',promotion),script('hr-app', app),script('hr-night', night.outputFiles[0].text)].join('\n'));
+  .replace('<!-- HR_SCRIPTS -->', () => [licenseBlock,'<script id="hr-docx-worker" type="text/plain">'+Buffer.from(worker.outputFiles[0].text).toString('base64')+'</script>',script('hr-core', core),script('hr-docx',docx), ...pdfBlocks, ...pptxBlocks, script('hr-handoff-library',handoffLibrary.outputFiles[0].text),script('hr-handoff',handoff), script('hr-session', session), script('hr-local-files', localFiles), script('hr-shortcuts', shortcuts), script('hr-bridge', bridge), script('hr-ui', ui), script('hr-workspace-layout', layout), script('hr-discussion-promotion',promotion),script('hr-app', app),script('hr-night', night.outputFiles[0].text),script('hr-editions', editions.outputFiles[0].text)].join('\n'));
 if (process.argv.includes('--check')) {
   if (await read('index.html') !== output) throw new Error('index.html is out of date. Run node scripts/build.mjs and commit the generated file.');
   console.log('Generated index.html matches the current source.');

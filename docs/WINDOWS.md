@@ -2,12 +2,12 @@
 
 ## 安装 Windows 桌面版
 
-在 v0.4.0 的下载列表中选择 `HTML-Review-0.4.0-x64-setup.exe`。这是面向 Intel 和 AMD 64 位 PC 的 Electron 桌面版，也可在支持 x64 应用的 Windows 11 ARM64 上运行。[v0.4.0 下载与 SHA-256](https://github.com/King-A23/html-review/releases/tag/v0.4.0)
+在 v0.5.0 的下载列表中选择 `HTML-Review-0.5.0-x64-setup.exe`。这是面向 Intel 和 AMD 64 位 PC 的 Electron 桌面版，也可在支持 x64 应用的 Windows 11 ARM64 上运行。[v0.5.0 下载与 SHA-256](https://github.com/King-A23/html-review/releases/tag/v0.5.0)
 
 运行安装包前，可在下载目录用 PowerShell 核对文件。安装包的 SHA-256 列在 Release 正文；同页的 `SHA256SUMS.txt` 只列浏览器 HTML 和 ZIP。
 
 ```powershell
-Get-FileHash .\HTML-Review-0.4.0-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\HTML-Review-0.5.0-x64-setup.exe -Algorithm SHA256
 ```
 
 安装包未使用代码签名证书，Windows SmartScreen 可能显示“Windows 已保护你的电脑”或“未知发布者”。确认来源和摘要后，可选择“更多信息 → 仍要运行”。双击安装到当前用户账户，从开始菜单打开 HTML Review。卸载入口为“设置 → 应用 → 安装的应用 → HTML Review”。
@@ -96,7 +96,7 @@ html-review "C:\Reports\经营 分析.html" --no-open
 
 ```powershell
 Get-FileHash .\html-review.html -Algorithm SHA256
-Get-FileHash .\html-review-v0.4.0.zip -Algorithm SHA256
+Get-FileHash .\html-review-v0.5.0.zip -Algorithm SHA256
 ```
 
 与 `SHA256SUMS.txt` 逐项比对。SHA-256 用于确认文件一致性，不是数字签名。

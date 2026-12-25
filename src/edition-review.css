@@ -1,0 +1,282 @@
+/* The cover becomes a marginal illustration while reading. Keep the canvas
+   behind the page. Content, highlight positions and selection stay native. */
+:root:not([data-appearance=night]) {
+  --caption-family:var(--type-ui);
+  --desk:var(--grain),linear-gradient(145deg,#fff2,transparent 45%,#19231c08),var(--reading-ground);
+  --page-depth:0 0 0 1px #181c1d1c,0 2px 4px #151a1d0a,0 16px 38px -20px #171d213d;
+  --plaque:var(--lining); --plaque-ink:var(--ink);
+  --plaque-art:var(--print) right 28px center / 160px auto no-repeat;
+  --stamp:var(--mini,var(--print)) center / contain no-repeat;
+  --tab:var(--surface); --tab-ink:var(--accent);
+  --inlay:color-mix(in srgb,var(--soft) 82%,var(--line));
+  --rule:color-mix(in srgb,var(--accent) 55%,var(--line));
+}
+:root:not([data-appearance=night]) .workspace.has-document :is(.preview-stage,#pdf-preview,.pptx-viewport) {background:var(--desk);}
+:root:not([data-appearance=night]) :is(#preview-frame,#pdf-preview .pdf-page,.pptx-canvas) {box-shadow:var(--page-depth);}
+:root:not([data-appearance=night]) .preview-stage #preview-frame {border-color:transparent; border-radius:var(--corner);}
+/* Keep shadows and grain outside the actual page and slide surfaces. */
+:root:not([data-appearance=night]) :is(.pdf-controls,.pdf-search-bar,#pdf-thumbnails,.location-preview-bar,.pptx-toolbar,.pptx-thumbnails) {
+  background:var(--grain),var(--lining);border-color:var(--line);box-shadow:var(--edge-light);
+}
+:root:not([data-appearance=night]) :is(.pdf-controls input,.pptx-page-number) {
+  border-radius:var(--corner);box-shadow:var(--well);font-variant-numeric:tabular-nums;
+}
+:root:not([data-appearance=night]) :is(.pdf-controls .select-trigger,.pptx-toolbar .pptx-zoom) {
+  background-color:var(--surface);border-color:var(--hairline);box-shadow:var(--lifted);
+}
+:root:not([data-appearance=night]) :is(.pdf-controls,.pptx-toolbar)>button {border-radius:var(--corner);}
+:root:not([data-appearance=night]) :is(.pdf-controls,.pptx-toolbar)>button:enabled:is(:hover,:focus-visible,[aria-expanded=true]) {
+  color:var(--accent-dark);background:var(--enamel);box-shadow:var(--lifted);
+}
+:root:not([data-appearance=night]) :is(#pdf-thumbnails .pdf-thumbnail,.pptx-thumbnails .pptx-thumbnail) {
+  background:var(--surface);border-radius:var(--corner);color:var(--ink);box-shadow:var(--edge-light),0 2px 4px var(--shade);
+}
+:root:not([data-appearance=night]) :is(#pdf-thumbnails .pdf-thumbnail,.pptx-thumbnails .pptx-thumbnail):is(:hover,:focus-visible) {
+  color:var(--accent-dark);box-shadow:inset 0 0 0 1px var(--rule),var(--lifted);
+}
+:root:not([data-appearance=night]) :is(#pdf-thumbnails .pdf-thumbnail,.pptx-thumbnails .pptx-thumbnail)[aria-current=page] {
+  background:var(--selection);color:var(--accent-dark);box-shadow:inset 3px 0 var(--accent),var(--lifted);
+}
+:root:not([data-appearance=night]) .workspace.has-document>.sidebar-resizer {background:var(--paper);}
+:root:not([data-appearance=night]) .sidebar-resizer>span {background:var(--control-line);box-shadow:0 1px 1px var(--rim);}
+:root:not([data-appearance=night]) .sidebar-resizer:is(:hover,:focus-visible)>span {background:var(--accent);box-shadow:0 0 0 3px var(--aura);}
+:root:not([data-appearance=night]) .workspace.has-document[data-sidebar-collapsed=true]>.sidebar-rail {
+  background:var(--grain),var(--lining); color:var(--ink); box-shadow:var(--edge-light);
+}
+:root:not([data-appearance=night]) :is(.sidebar,.annotation-list,.settings-page,.dialog-body,.preview-stage) {
+  scrollbar-color:var(--control-line) transparent;
+}
+:root:not([data-appearance=night]) #backup-menu>summary {border-radius:var(--corner); color:var(--ink);}
+:root:not([data-appearance=night]) .app-header:has(~.has-document) :is(#settings-button,#sidebar-toggle,#document-nav-button,#reload-preview,#workflow-details-toggle,#reading-tools .select-trigger,#backup-menu>summary):is(:hover,:focus-visible),
+:root:not([data-appearance=night]) #backup-menu[open]>summary,
+:root:not([data-appearance=night]) #review-sidebar .icon-button:enabled:hover {
+  background:var(--enamel);color:var(--accent);box-shadow:var(--lifted),0 0 0 1px var(--edge);
+}
+:root:not([data-appearance=night]) #backup-menu #file-suffix {color:var(--muted);font-weight:450;}
+:root:not([data-appearance=night]) :is(.select-popover,.reading-context,#backup-menu .backup-panel,#warnings .warning-panel,#result-review .workflow-details,#recovery-menu>div,dialog) {
+  background:var(--grain),linear-gradient(136deg,var(--surface),color-mix(in srgb,var(--paper) 65%,var(--surface)));
+  border-color:var(--hairline); border-radius:var(--radius-panel); box-shadow:var(--panel-shadow);
+}
+:root:not([data-appearance=night]) :is(#header-files button,#stage-options>button,dialog button.quiet,.empty-list button) {
+  background:var(--enamel);color:var(--ink);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--lifted);
+}
+:root:not([data-appearance=night]) :is(#header-files button,#stage-options>button,dialog button.quiet,.empty-list button):enabled:is(:hover,:focus-visible) {
+  background:var(--surface); color:var(--accent);border-color:var(--rule);box-shadow:var(--press-shadow);
+}
+:root:not([data-appearance=night]) dialog::backdrop {background:color-mix(in srgb,var(--ink) 29%,transparent);backdrop-filter:blur(7px);}
+:root:not([data-appearance=night]) :is(.settings-nav,.dialog-heading,.settings-topbar) {
+  box-shadow:var(--edge-light);background:var(--grain),var(--lining);
+}
+:root:not([data-appearance=night]) .settings-nav nav button[aria-current=page] {color:var(--accent);}
+:root:not([data-appearance=night]) .settings-nav-indicator {background:var(--surface);border-radius:var(--corner);box-shadow:var(--lifted);}
+:root:not([data-appearance=night]) :is(.settings-nav nav button,.setting-card,.settings-entry,.select-trigger,.select-option) {border-radius:var(--corner);}
+:root:not([data-appearance=night]) .settings-local {align-items:center;}
+:root:not([data-appearance=night]) .settings-local .local-dot {display:block;background:var(--accent);box-shadow:0 0 0 3px var(--aura);margin:0;}
+:root:not([data-appearance=night]) :is(.settings-page>h2,.settings-brand h2,.dialog-heading h2) {font-family:var(--caption-family);}
+
+/* Fixed composing surface, independently scrolling notes. The miniature is
+   cropped behind the controls, with an opaque safe area for longer titles. */
+:root:not([data-appearance=night]) .workspace.has-document>.sidebar {background:var(--grain),var(--paper);}
+:root:not([data-appearance=night]) .workspace.has-document .editor-section {
+  background:var(--grain),linear-gradient(163deg,var(--surface),var(--paper) 80%);box-shadow:0 4px 16px -10px var(--depth);
+}
+:root:not([data-appearance=night]) :is(.editor-section>.section-heading,.workspace[data-mobile-view=editor] .sheet-heading) {
+  position:relative;isolation:isolate;background:var(--grain),var(--plaque);
+  color:var(--plaque-ink);box-shadow:inset 0 -1px 0 var(--edge);
+}
+:root:not([data-appearance=night]) :is(.editor-section>.section-heading,.workspace[data-mobile-view=editor] .sheet-heading)::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:var(--plaque-art);
+  mask-image:linear-gradient(90deg,transparent max(35%,105px),black max(54%,152px),black calc(100% - 101px),transparent calc(100% - 42px));
+}
+:root:not([data-appearance=night]) :is(.editor-section #editor-title,.workspace[data-mobile-view=editor] #sheet-title) {
+  color:var(--plaque-ink);font-family:var(--caption-family);font-weight:650;letter-spacing:.025em;
+}
+:root:not([data-appearance=night]) .editor-section[data-state=editing]>.section-heading::before {mask-image:linear-gradient(90deg,transparent 55%,black 75%,transparent);}
+:root:not([data-appearance=night]) #review-sidebar #composer-toggle {
+  border:1px solid var(--edge);color:var(--ink);background:var(--enamel);box-shadow:var(--lifted);
+}
+:root:not([data-appearance=night]) #review-sidebar #composer-toggle:hover {background:var(--surface);color:var(--accent);border-color:var(--rule);}
+:root:not([data-appearance=night]) :is(.mode-tabs,.annotation-intents) {
+  background:linear-gradient(var(--inlay),var(--soft));box-shadow:var(--well);
+  border-color:var(--line);border-radius:calc(var(--corner) + 2px);
+}
+:root:not([data-appearance=night]) :is(.mode-tabs button,.annotation-intents button,.mode-indicator,.target-preview,.annotation-search) {border-radius:var(--corner);}
+/* Move only the raised rim. Keep each label and its backing together so
+   white type never has to cross the pale track during a mode change. */
+:root:not([data-appearance=night]) .mode-tabs .mode-indicator {background:var(--enamel);box-shadow:var(--lifted),0 0 0 1px var(--shade);}
+:root:not([data-appearance=night]) .mode-tabs button {transition:none;}
+:root:not([data-appearance=night]) .mode-tabs button[aria-pressed=true] {background:var(--tab);color:var(--tab-ink);font-weight:650;}
+:root:not([data-appearance=night]) .annotation-intents button[aria-pressed=true] {color:var(--accent);background:var(--surface);box-shadow:var(--lifted);}
+:root:not([data-appearance=night]) :is(.mode-tabs,.annotation-intents) button:enabled[aria-pressed=false]:hover {background:#ffffff6b;color:var(--ink);}
+:root:not([data-appearance=night]) .comment-scope {box-shadow:inset 0 0 0 1px var(--shade);border-radius:max(var(--corner),4px);}
+:root:not([data-appearance=night]) #comment-input {
+  background-color:var(--surface);caret-color:var(--accent);border-color:var(--hairline);box-shadow:var(--well);
+}
+:root:not([data-appearance=night]) #comment-input:focus {
+  border-color:var(--accent);box-shadow:var(--well),0 0 0 3px var(--aura);
+}
+:root:not([data-appearance=night]) :is(#comment-input,.annotation-search input)::placeholder {color:var(--ink-soft);opacity:1;}
+:root:not([data-appearance=night]) button.primary:disabled {
+  opacity:1; background:var(--enamel);color:var(--muted);border:1px solid var(--edge);box-shadow:var(--edge-light);border-radius:var(--corner);
+}
+:root:not([data-appearance=night]) .annotation-list-header h2 {font:650 15px/1.45 var(--caption-family);letter-spacing:.015em;}
+:root:not([data-appearance=night]) .annotation-list-header .count {
+  background:var(--soft);font:600 11px/19px var(--display-mono);color:var(--ink);box-shadow:var(--well);border-radius:var(--corner);
+}
+:root:not([data-appearance=night]) .sidebar>.annotations-section {background:transparent;padding-inline:19px;}
+:root:not([data-appearance=night]) .annotation-list {padding:3px 2px 10px; margin-inline:-2px;}
+:root:not([data-appearance=night]) .annotation-card {
+  padding-left:42px;border-radius:var(--corner);margin-bottom:9px;
+  border-color:var(--line);background:var(--surface);box-shadow:var(--edge-light),0 2px 4px var(--shade);
+}
+:root:not([data-appearance=night]) .annotation-card.is-resolved {background:color-mix(in srgb,var(--soft) 64%,var(--paper));}
+:root:not([data-appearance=night]) .annotation-card:is(:hover,:focus-within) {border-color:var(--rule);box-shadow:var(--press-shadow);}
+:root:not([data-appearance=night]) .annotation-card:is(.is-current,.active) {
+  border-color:var(--rule);background:linear-gradient(120deg,color-mix(in srgb,var(--selection) 74%,var(--surface)),var(--surface));
+  box-shadow:var(--edge-light),inset 3px 0 var(--accent),0 3px 6px var(--shade);
+}
+:root:not([data-appearance=night]) .annotation-number {
+  font:600 11px/21px var(--display-mono);left:7px;min-width:27px;text-align:center;font-variant-numeric:tabular-nums;
+  color:var(--accent);border-radius:var(--radius-key);background:var(--selection);
+}
+:root:not([data-appearance=night]) .annotation-quote {border-color:var(--rule);font-size:12px;}
+:root:not([data-appearance=night]) .annotation-actions .text-button {font-size:12px;}
+:root:not([data-appearance=night]) button.annotation-comment:enabled:is(:hover,:focus-visible) {color:var(--accent-dark);background:transparent;}
+:root:not([data-appearance=night]) .annotation-actions .icon-button.delete-button:enabled:hover {color:var(--feedback-error);}
+:root:not([data-appearance=night]) .select-option[aria-selected=true] {background:var(--selection);color:var(--accent-dark);}
+:root:not([data-appearance=night]) :is(.document-nav-item,.settings-entry):enabled:hover {background:var(--soft) !important;color:var(--ink);}
+:root:not([data-appearance=night]) .annotation-card.is-resolved:not(.active) .annotation-number {background:var(--soft);color:var(--muted);box-shadow:var(--well);}
+:root:not([data-appearance=night]) .empty-list {
+  position:relative;isolation:isolate;align-items:center;overflow:hidden;
+  border:1px solid var(--line);border-radius:max(7px,var(--corner));padding:20px 14px 23px;
+  background:var(--grain),var(--lining);box-shadow:var(--lifted);text-align:center;
+}
+:root:not([data-appearance=night]) .empty-list strong {font:650 15px/1.55 var(--caption-family);letter-spacing:.02em;}
+:root:not([data-appearance=night]) .empty-list p {max-width:19em;line-height:1.8;}
+:root:not([data-appearance=night]) .empty-list-icon {
+  display:block;flex:none;width:116px;height:82px;margin:0 0 11px;
+  border:0;border-radius:0;background:var(--stamp);
+}
+:root:not([data-appearance=night]) .empty-list-icon .icon {display:none;}
+:root:not([data-appearance=night]) .has-document #review-sidebar .sidebar-footer {background:var(--grain),var(--lining);box-shadow:var(--edge-light);}
+:root:not([data-appearance=night]) #autosave-state[data-phase]::before {
+  content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 9px 1px 3px;
+  background:var(--status,var(--control-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--status,var(--control-line)) 12%,transparent);
+}
+:root:not([data-appearance=night]) #autosave-state[data-phase=saved] {--status:#247352;}
+:root:not([data-appearance=night]) #autosave-state[data-phase=saving] {--status:#b47713;}
+:root:not([data-appearance=night]) #autosave-state.error {--status:var(--feedback-error); color:var(--status);}
+:root:not([data-appearance=night]) #recovery-menu summary:hover {box-shadow:var(--lifted);background:var(--surface);color:var(--accent);}
+
+/* Swiss typography, the botanical bookplate, the museum mount, the drafting
+   grid, the paper collage and the handscroll each leave a different imprint. */
+:root[data-appearance=swiss] {
+  --plaque:linear-gradient(120deg,#fff,#eeece5);--plaque-art:var(--mini) right 68px top 45% / 170px auto no-repeat;
+  --tab:#232421;--tab-ink:#fff;
+}
+:root[data-appearance=swiss] .editor-section #editor-title {letter-spacing:-.025em;font-weight:750;font-size:18px;}
+:root[data-appearance=swiss] .editor-section>.section-heading {box-shadow:inset 0 -2px var(--ink);}
+:root[data-appearance=swiss] .annotation-card:not(:is(.active,.is-current,:hover,:focus-within)) {
+  border:1px solid transparent;border-top-color:var(--control-line);background:transparent;box-shadow:none;border-radius:0;
+}
+:root[data-appearance=swiss] .annotation-number {font:720 17px/21px var(--type-ui);letter-spacing:-.035em;background:transparent;}
+:root[data-appearance=swiss] .empty-list {border-top:3px solid var(--accent);border-radius:0;}
+:root[data-appearance=swiss] .empty-list-icon {background-size:100px;filter:drop-shadow(0 7px 4px #3d1f151c);}
+:root[data-appearance=folio] {
+  --caption-family:var(--display-serif);
+  --plaque:linear-gradient(110deg,#fff6e6,#fae8ce);
+  --plaque-art:var(--print) right 45px top 72% / 460px auto no-repeat;
+  --stamp:var(--print) 98% 42% / 480px auto no-repeat;
+}
+:root[data-appearance=folio] .editor-section>.section-heading {border-bottom:3px double var(--line);}
+:root[data-appearance=folio] #comment-input {
+  line-height:25px;background-image:repeating-linear-gradient(transparent 0 24px,#83532818 24px 25px);
+  background-position:left top 10px;background-attachment:local;
+}
+:root[data-appearance=folio] .annotation-card {border-radius:2px;box-shadow:var(--edge-light),0 2px var(--paper),0 3px var(--line);}
+:root[data-appearance=folio] .annotation-number {background:transparent;font:italic 650 16px/21px var(--display-serif);}
+:root[data-appearance=folio] .annotation-quote {border-left:3px double var(--spot);}
+:root[data-appearance=folio] .empty-list {background:var(--grain),linear-gradient(142deg,#fff7e4,#f8e6c9);outline:1px solid #ba9b6357;outline-offset:-6px;}
+:root[data-appearance=folio] .empty-list-icon {mix-blend-mode:multiply; mask-image:radial-gradient(closest-side,black 62%,transparent 100%);}
+:root[data-appearance=atelier] {
+  --caption-family:var(--display-serif);--plaque:var(--cover-art);--plaque-ink:var(--jacket-ink);
+  --plaque-art:var(--print) right 52px top 32% / 182px auto no-repeat;
+  --stamp:var(--print) center 33% / cover no-repeat;
+  --tab:var(--press);--tab-ink:var(--surface);
+}
+:root:is([data-appearance=atelier],[data-appearance=proof]) #review-sidebar :is(#composer-toggle,#mobile-panel-close) {
+  background:linear-gradient(139deg,#ffffff1f,#ffffff0c),var(--jacket);border-color:#ffffff42;
+  color:var(--jacket-ink);box-shadow:inset 0 1px 0 #fff2,0 2px 6px #0002;outline-color:var(--jacket-accent);
+}
+:root:is([data-appearance=atelier],[data-appearance=proof]) #review-sidebar :is(#composer-toggle,#mobile-panel-close):hover {background:var(--jacket-soft);border-color:var(--jacket-accent);color:var(--jacket-accent);}
+:root[data-appearance=atelier] .annotation-number {background:#f3ebd6;color:#694619;box-shadow:inset 0 0 0 1px #a2744136;}
+:root[data-appearance=atelier] .annotation-quote {border-color:#c4975c;}
+:root[data-appearance=atelier] .empty-list {background:var(--grain),linear-gradient(154deg,#fffef7,#eaece1);}
+:root[data-appearance=atelier] .empty-list-icon {width:68px;height:84px;margin:3px 0 20px;box-shadow:0 0 0 1px #44351d,0 0 0 5px #fffcf4,0 0 0 6px #a68550,0 6px 10px #09180e45;}
+:root[data-appearance=proof] {
+  --ruling:linear-gradient(90deg,#22539b0e 1px,transparent 1px) center / 24px 24px,linear-gradient(#22539b0e 1px,transparent 1px) center / 24px 24px;
+  --desk:var(--ruling),var(--grain),var(--reading-ground);
+  --plaque:linear-gradient(90deg,#b9e5ff19 1px,transparent 1px) center / 16px 16px,linear-gradient(#b9e5ff19 1px,transparent 1px) center / 16px 16px,var(--cover-art);
+  --plaque-ink:var(--jacket-ink);--plaque-art:var(--mini) right 55px center / 160px auto no-repeat;
+  --tab:var(--press);--tab-ink:var(--surface);
+}
+:root[data-appearance=proof] .annotation-number {background:var(--jacket);color:#fff;}
+:root[data-appearance=proof] #annotation-position {font-family:var(--display-mono);}
+:root[data-appearance=proof] .empty-list {background:var(--grain),var(--plaque);color:var(--jacket-muted);}
+:root[data-appearance=proof] .empty-list strong {color:var(--jacket-ink);}
+:root[data-appearance=proof] .empty-list-icon {background-size:100px;}
+:root[data-appearance=cut] {
+  --plaque:linear-gradient(111deg,#ffdc67,#ffebbc 65%,#ffcf4d);
+  --plaque-art:var(--print) right 46px top 18% / 124px auto no-repeat;
+  --stamp:var(--print) 50% 35% / 141px auto no-repeat;
+  --tab:linear-gradient(151deg,#ffe885,#ffd04b);--tab-ink:#21243a;
+}
+:root[data-appearance=cut] .editor-section #editor-title {font-weight:750;}
+:root[data-appearance=cut] .annotation-card:not(:is(.active,.is-current,:hover,:focus-within)) {box-shadow:0 2px 0 #a88d4438,0 4px 3px #332d1d0a;}
+:root[data-appearance=cut] .annotation-number {background:var(--spot);color:var(--ink);box-shadow:1px 2px 0 var(--ink);rotate:-4deg;}
+:root[data-appearance=cut] .empty-list {background:var(--grain),linear-gradient(165deg,#ffe5a3,#ffeac4 34%,#fff4db);box-shadow:0 3px 0 #dacfaa;}
+:root[data-appearance=cut] .empty-list-icon {mask-image:radial-gradient(ellipse at 50% 54%,black 56%,transparent 73%);}
+:root[data-appearance=mist] {
+  --caption-family:var(--display-serif);--plaque:linear-gradient(118deg,#fcf6e9,#d9e4d6);
+  --plaque-art:var(--print) right -32px bottom 42% / 351px auto no-repeat;
+  --stamp:var(--print) 71% 93% / 395px auto no-repeat;
+  --tab:#154b47;--tab-ink:#fafff4;
+}
+:root[data-appearance=mist] .annotation-number {background:var(--press);color:var(--surface);box-shadow:inset 0 0 0 1px #faebdc88;}
+:root[data-appearance=mist] .annotation-quote {border-color:#84a899;}
+:root[data-appearance=mist] .empty-list {background:var(--grain),linear-gradient(#efe9d9,#fbf7ec);}
+:root[data-appearance=mist] .empty-list-icon {width:160px;mask-image:radial-gradient(ellipse at 50% 50%,black 38%,transparent 73%);}
+
+@media(max-height:720px) and (min-width:761px) {
+  :root:not([data-appearance=night]) .empty-list {padding-block:14px;}
+  :root:not([data-appearance=night]) .empty-list-icon {zoom:.72;}
+}
+@media(max-width:760px) {
+  :root:not([data-appearance=night]) .workspace.has-document>.sidebar {box-shadow:var(--panel-shadow);border-color:var(--hairline);}
+  :root:not([data-appearance=night]) .workspace.has-document .editor-section .editor-actions {background:var(--paper);}
+  :root:not([data-appearance=night]) .mode-tabs button {min-height:38px;}
+  :root:not([data-appearance=night]) .annotation-intents button {min-height:34px;}
+  :root:not([data-appearance=night]) .mobile-dock:not([hidden]) {
+    border-color:var(--edge);background:var(--grain),var(--glass);box-shadow:var(--panel-shadow);
+  }
+  :root:not([data-appearance=night]) .mobile-dock button.is-active {background:var(--press);color:var(--on-accent);box-shadow:var(--action-shadow);}
+  :root:not([data-appearance=night]) .mobile-dock button.is-active .icon {color:inherit;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-appearance=night]) .mode-tabs .mode-indicator {transition:transform .34s cubic-bezier(.2,.94,.25,1.045),width var(--glide-time) var(--settle);}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :root:not([data-appearance=night]) .empty-list {transition:box-shadow .38s var(--settle);}
+  :root:not([data-appearance=night]) .empty-list:is(:hover,:focus-within) {box-shadow:var(--press-shadow);}
+  :root:not([data-appearance=night]) .editor-section>.section-heading::before {transition:translate .6s var(--settle);}
+  :root:not([data-appearance=night]) .editor-section>.section-heading:is(:hover,:focus-within)::before {translate:4px 0;}
+  :root:not([data-appearance=night]) :is(#composer-toggle,.empty-list button,.app-header #settings-button,.app-header #workspaces-button) {
+    transition:scale var(--spring-time) var(--snap),box-shadow var(--glide-time),border-color var(--glide-time);
+  }
+  :root:not([data-appearance=night]) :is(#composer-toggle,.empty-list button,.app-header #settings-button,.app-header #workspaces-button):enabled:active {scale:.96;}
+}
+@media(forced-colors:active) {
+  :root:not([data-appearance=night]) :is(.empty-list-icon,.editor-section>.section-heading::before,.workspace .sheet-heading::before) {display:none;}
+  :root:not([data-appearance=night]) :is(button[aria-pressed=true],.annotation-card.is-current,button.is-active) {outline:2px solid Highlight;outline-offset:-2px;}
+}
