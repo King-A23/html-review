@@ -31,7 +31,6 @@ async function open(options={}, disableGL=false) {
     const draw=proto.drawArrays;
     proto.drawArrays=function(...args) {
       window.draws++;
-      window.lastDraw=performance.now();
       return draw.apply(this,args);
     };
   },disableGL);
@@ -69,13 +68,23 @@ try {
   const draws=()=>page.evaluate(()=>window.draws);
   const baseline=await draws();
   assert(baseline>0);
-  await page.mouse.move(1360,85);
+  const pointer={x:1360,y:85};
+  await page.mouse.move(pointer.x,pointer.y);
   await page.waitForFunction(n=>window.draws>=n+3,baseline);
-  await page.waitForFunction(()=>performance.now()-window.lastDraw>200);
-  const displacement=await page.locator('.night-sky').evaluate(el=>new DOMMatrix(el.style.transform).m41);
-  assert(displacement < -1 && displacement >= -8, 'star field tracks the pointer with bounded parallax');
+  // A long software-rendered frame is not evidence of rest. Wait for both
+  // parallax axes to reach the pointer and the sharp, full-size frame to return.
+  await page.waitForFunction(({pointer,size})=>{
+    const c=document.querySelector('.night-orbit canvas');
+    const sky=new DOMMatrix(document.querySelector('.night-sky').style.transform);
+    const dx=6*(1-2*pointer.x/innerWidth),dy=6*(1-2*pointer.y/innerHeight);
+    return c?.width===size[0] && c.height===size[1] &&
+      Math.abs(sky.m41-dx)<.00001 && Math.abs(sky.m42-dy)<.00001;
+  },{pointer,size});
   const resting=await draws();
-  await page.waitForTimeout(320);
+  await page.evaluate(async()=>{
+    const start=performance.now();
+    for (let frames=0;frames<4 || performance.now()-start<320;frames++) await new Promise(requestAnimationFrame);
+  });
   assert.equal(await draws(),resting,'rendering suspends after settling');
   await page.emulateMedia({reducedMotion:'reduce'});
   await poster(page);

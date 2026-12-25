@@ -181,7 +181,9 @@ try {
     assert((await sidebar()).x > (await preview()).x, 'new workspaces start with comments on the right');
     await (await revealCommand(layout, 'sidebar-position')).selectOption('left');
     assert((await sidebar()).x < (await preview()).x);
+    await waitPreviewLayout(layout);
     await frame.locator('#demo-button').click();
+    assert.equal(await frame.locator('#demo-count').textContent(), '已点击 1 次');
     await selectText(layout, '#cross-node-text');
     await layout.locator('#comment-input').fill('保留选中的原文，简化表达。');
     const previewWidth = (await preview()).width;
