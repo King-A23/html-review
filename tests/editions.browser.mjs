@@ -129,11 +129,14 @@ try {
   await page.locator('#autosave-state[data-phase=saved]').waitFor();
   // Reproduce a missing file-origin preference, then a newer explicit choice
   // made while the recovery notice was visible. Both use the same local draft.
+  // Seed the new document before startup. A write in the outgoing file://
+  // renderer may still be pending when Chromium reloads it in a new process.
+  await page.addInitScript(()=>{
+    if (window!==window.top) return;
+    sessionStorage.clear();
+    localStorage.removeItem('html-review.composer-collapsed');
+  });
   for (const expanded of [false,true]) {
-    await page.evaluate(()=>{
-      sessionStorage.clear();
-      localStorage.removeItem('html-review.composer-collapsed');
-    });
     await page.reload();
     await page.locator('#recover-session:enabled').waitFor();
     assert.equal(await page.evaluate(()=>localStorage.getItem('html-review.composer-collapsed')),null);

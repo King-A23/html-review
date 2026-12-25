@@ -57,6 +57,7 @@ try {
   await field.fill('"' + named + '"');
   await field.press('Enter');
   await page.waitForFunction(name => document.querySelector('#status').textContent.includes('已打开 ' + name), path.basename(named));
+  await page.frameLocator('#preview-frame').getByText('Native document', {exact:true}).waitFor();
   await fs.writeFile(named, '<h1>Path reload</h1>');
   await page.locator('#reload-preview').click();
   await page.frameLocator('#preview-frame').getByText('Path reload', {exact:true}).waitFor();
