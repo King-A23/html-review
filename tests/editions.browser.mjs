@@ -120,11 +120,31 @@ try {
   await page.locator('#recover-session').click();
   await page.locator('#preview-frame[aria-busy=false]').waitFor();
   await page.locator('.annotation-card').nth(1).waitFor();
-  assert.equal(await page.evaluate(()=>localStorage.getItem('html-review.composer-collapsed')),'true');
   assert.equal(await page.locator('#composer-toggle').getAttribute('aria-expanded'),'false');
   assert(await page.locator('#comment-input').isHidden());
   await page.locator('#composer-toggle').click();
   await comment(page,'恢复后继续批注');
+  await page.locator('#comment-input').fill('未提交的第四条意见');
+  await page.locator('#composer-toggle').click();
+  await page.locator('#autosave-state[data-phase=saved]').waitFor();
+  // Reproduce a missing file-origin preference, then a newer explicit choice
+  // made while the recovery notice was visible. Both use the same local draft.
+  for (const expanded of [false,true]) {
+    await page.evaluate(()=>{
+      sessionStorage.clear();
+      localStorage.removeItem('html-review.composer-collapsed');
+    });
+    await page.reload();
+    await page.locator('#recover-session:enabled').waitFor();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('html-review.composer-collapsed')),null);
+    if (expanded) await page.evaluate(()=>localStorage.setItem('html-review.composer-collapsed','false'));
+    await page.locator('#recover-session').click();
+    await page.locator('#preview-frame[aria-busy=false]').waitFor();
+    await page.locator('.annotation-card').nth(2).waitFor();
+    assert.equal(await page.locator('#composer-toggle').getAttribute('aria-expanded'),String(expanded));
+    assert.equal(await page.locator('#comment-input').isVisible(),expanded);
+    assert.equal(await page.locator('#comment-input').inputValue(),'未提交的第四条意见');
+  }
   await page.close();
 
   const live=await open({deviceScaleFactor:2});
